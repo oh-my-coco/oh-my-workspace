@@ -2,6 +2,12 @@ name: macOS · Apple Silicon
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '重试已有正式版本标签（如 v0.1.1）'
+        required: true
+        type: string
 permissions:
   contents: write
 concurrency:
@@ -10,18 +16,24 @@ concurrency:
 jobs:
   package:
     if: github.repository == 'oh-my-coco/oh-my-workspace' && !github.event.deleted
-    runs-on: macos-15
+    runs-on: macos-15-intel
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     timeout-minutes: 30
     steps:
+      - name: Require stable version tag
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
       - name: Prepare Apple Silicon build
         run: |
           set -eu
-          test "$(uname -m)" = arm64
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
+          rustup target add aarch64-apple-darwin
           rustc -V
           npm ci --ignore-scripts --no-audit --no-fund
       - name: Build Tauri app
@@ -42,4 +54,4 @@ jobs:
       - name: Publish release and retire previous installers
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/release.js
+        run: GITHUB_REF_NAME="$RELEASE_TAG" node scripts/release.js
