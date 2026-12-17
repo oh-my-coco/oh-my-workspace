@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oh My Workspace</title>
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <aside>
+    <header><span class="brand" aria-hidden="true">›_</span><strong>Workspace</strong></header>
+    <div class="row"><h2>服务器</h2><button id="add" aria-label="添加服务器" title="添加服务器">+</button></div>
+    <nav id="list" aria-label="服务器列表"></nav>
+    <p id="empty">还没有保存的服务器</p>
+    <footer>Oh My Workspace <span>v0.1.0</span></footer>
+  </aside>
+  <main>
+    <form id="editor" autocomplete="off">
+      <h1 id="formTitle">添加服务器</h1>
+      <p>填写 Linux 服务器上 Agent 的连接地址。</p>
+      <label>名称<input id="name" maxlength="40" placeholder="我的服务器" required></label>
+      <div class="endpoint">
+        <label>IP 地址<input id="host" placeholder="例如 192.168.1.10" spellcheck="false" required></label>
+        <label>端口<input id="port" type="number" min="1" max="65535" value="18746" required></label>
+      </div>
+      <div class="buttons"><button type="button" id="cancel">取消</button><button class="primary" type="submit">保存服务器</button></div>
+    </form>
+    <section id="detail" hidden>
+      <div class="row"><h1 id="title"></h1><div class="tools"><button id="edit">编辑</button><button id="delete" class="danger">删除</button></div></div>
+      <p id="address"></p>
+      <dl>
+        <div><dt>连接状态</dt><dd id="state" role="status">未连接</dd></div>
+        <div><dt>往返延迟</dt><dd id="latency">—</dd></div>
+      </dl>
+      <form id="pair" autocomplete="off">
+        <label id="keyField">配对码<input id="code" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴服务器生成的 64 位配对码" required></label>
+        <div class="row connect"><p id="hint"></p><button class="primary" id="action" type="submit">连接服务器</button></div>
+      </form>
+    </section>
+    <p id="error" role="alert"></p>
+  </main>
+  <dialog id="confirm"><h2>删除服务器？</h2><p>只删除本机保存的地址，不会更改服务器。</p><form method="dialog" class="buttons"><button value="cancel">取消</button><button value="remove" class="danger">确认删除</button></form></dialog>
+</body>
+</html>
