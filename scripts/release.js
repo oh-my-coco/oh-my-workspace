@@ -5,6 +5,8 @@ import {pathToFileURL} from 'node:url';
 import {setTimeout as pause} from 'node:timers/promises';
 import {installer, newer, stable} from '../ui/updates.js';
 
+const linux = 'omw-agent-linux-x86_64.tar.gz';
+const files = [installer, linux];
 const published = r => !r.draft && !r.prerelease && stable(r.tag_name);
 export function requireNewTag(tag, version, releases) {
   if (!stable(tag) || tag !== `v${version}`) throw Error('标签和应用版本不符');
@@ -13,14 +15,14 @@ export function requireNewTag(tag, version, releases) {
   }
 }
 
-export function oldInstallers(releases, latest, tag, digest) {
-  const ready = latest.assets.some(a => a.name === installer && a.state === 'uploaded' &&
-    a.size > 0 && a.digest === digest);
+export function oldInstallers(releases, latest, tag, digests) {
+  const ready = files.every(name => digests[name] && latest.assets.some(a =>
+    a.name === name && a.state === 'uploaded' && a.size > 0 && a.digest === digests[name]));
   if (!published(latest) || latest.tag_name !== tag || !ready) {
     throw Error('新版安装包尚未确认，保留全部旧包');
   }
   return releases.filter(r => published(r) && newer(tag,r.tag_name))
-    .flatMap(r => r.assets.filter(a => a.name === installer).map(a => a.id));
+    .flatMap(r => r.assets.filter(a => files.includes(a.name)).map(a => a.id));
 }
 
 const gh = (...args) => execFileSync('gh',args,{encoding:'utf8',maxBuffer:32*1024*1024});
@@ -37,12 +39,13 @@ function list() {
 async function publish() {
   const tag = process.env.GITHUB_REF_NAME;
   const {version} = JSON.parse(readFileSync('src-tauri/tauri.conf.json','utf8'));
-  const digest = 'sha256:' + createHash('sha256').update(readFileSync(installer)).digest('hex');
+  const digests = Object.fromEntries(files.map(name => [name,
+    'sha256:' + createHash('sha256').update(readFileSync(name)).digest('hex')]));
   const before = list();
   requireNewTag(tag,version,before);
   if (!before.some(r => published(r) && r.tag_name === tag)) {
-    const notes = `适用于 Apple 芯片 Mac，macOS 13 或更高。下载下方 DMG，退出旧版后拖入“应用程序”替换。开发版使用临时签名，未经过 Apple 公证。\n\n启动时会检查更新，不会自动安装。\n\nDMG SHA-256: \`${digest.slice(7)}\``;
-    console.log(gh('release','create',tag,installer,'--verify-tag','--latest',
+    const notes = `请先安装同版本 Linux Agent，设置独立账号和密码。旧配对码不再适用。[安装与迁移说明](https://github.com/oh-my-coco/oh-my-workspace/blob/${tag}/README.md)\n\nMac：Apple 芯片，macOS 13+，临时签名，未经过 Apple 公证。Linux：x86_64。\n\nSHA-256:\n\n` + files.map(name => `- ${name}: \`${digests[name].slice(7)}\``).join('\n');
+    console.log(gh('release','create',tag,...files,'--verify-tag','--latest',
       '--title',`Oh My Workspace ${tag}`,'--notes',notes));
   }
   // A rerun may finish cleanup, but must never replace an existing release.
@@ -50,7 +53,7 @@ async function publish() {
     let ids;
     try {
       const latest = JSON.parse(gh('api',`${api}/latest`));
-      ids = oldInstallers(list(),latest,tag,digest);
+      ids = oldInstallers(list(),latest,tag,digests);
     } catch (error) {
       if (attempt >= 5) throw error;
       await pause(3000);
@@ -60,7 +63,7 @@ async function publish() {
       if (!Number.isSafeInteger(id)) throw Error('无效的安装包编号');
       gh('api','--method','DELETE',`${api}/assets/${id}`);
     }
-    if (ids.length && oldInstallers(list(),JSON.parse(gh('api',`${api}/latest`)),tag,digest).length) {
+    if (ids.length && oldInstallers(list(),JSON.parse(gh('api',`${api}/latest`)),tag,digests).length) {
       throw Error('旧安装包清理未完成');
     }
     console.log(`${tag} 已确认，清理 ${ids.length} 个旧安装包`);

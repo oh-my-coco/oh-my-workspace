@@ -1,4 +1,4 @@
-use crate::Link;
+use crate::{Link, Login};
 use serde::Serialize;
 use std::{io::ErrorKind, net::SocketAddr, time::Duration};
 use tokio::{sync::watch, task::JoinHandle, time::sleep};
@@ -20,13 +20,13 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn start(addr: SocketAddr, key: [u8; 32]) -> Self {
+    pub fn start(addr: SocketAddr, login: Login) -> Self {
         let (tx, updates) = watch::channel(Status::Connecting);
         let task = tokio::spawn(async move {
             let mut online_before = false;
             let mut delay = 1;
             loop {
-                match Link::open(addr, &key).await {
+                match Link::open(addr, &login).await {
                     Ok(mut link) => {
                         while let Ok(rtt) = link.ping().await {
                             online_before = true;

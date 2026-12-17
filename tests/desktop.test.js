@@ -9,8 +9,10 @@ test('the packaged page has the controls and the native commands it uses', () =>
   const rust = read('src-tauri/src/main.rs');
   assert.match(page, /type="password"/);
   assert.match(page, /src="app.js"/);
+  for (const id of ['username','password','remember','auto','test']) assert.ok(page.includes(`id="${id}"`));
+  assert.ok(!page.includes('配对码'));
   for (const [,id] of js.matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(page.includes(`id="${id}"`),id);
-  for (const cmd of ['connect','disconnect','snapshot','app_version','open_release']) {
+  for (const cmd of ['connect','test_connection','forget','disconnect','snapshot','app_version','open_release']) {
     assert.ok(js.includes(`invoke('${cmd}'`));
     assert.ok(rust.includes(`fn ${cmd}(`));
   }

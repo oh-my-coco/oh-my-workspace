@@ -12,7 +12,16 @@ test('only persist name, address, port and id; edit and remove by id', () => {
   assert.deepEqual(remove(updated,'one'),[]);
   assert.deepEqual(restore('bad data'),[]);
 });
-test('invalid endpoints are not saved', () => {
+test('only one automatic login, no stored secrets or implicit auto-login',()=>{
+  const first = save([], {...input,username:'alice',password:'not persisted',remember:true,auto:true});
+  assert.equal(first[0].auto,true);
+  assert.ok(!JSON.stringify(first).includes('not persisted'));
+  const second = save(first,{...input,id:'two',username:'bob',remember:true,auto:true});
+  assert.deepEqual(second.map(x=>x.auto),[false,true]);
+  assert.equal(restore(JSON.stringify([{...input,username:'a',auto:true}]))[0].auto,false);
+  assert.throws(()=>save([],{...input,username:'bad spaces'}));
+});
+test('invalid endpoints are not saved' , () => {
   for(const patch of [{host:'http://localhost'},{host:'256.0.0.1'},{port:0},{port:65536},{name:' '}]) {
     assert.throws(() => save([], {...input,...patch}));
   }

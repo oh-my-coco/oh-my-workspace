@@ -1,11 +1,16 @@
 [package]
 name = "omw-link"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 publish = false
 
 [dependencies]
 hex = "0.4"
+opaque-ke = { version = "4.0.1", features = ["argon2", "std"] }
+zeroize = "1"
+sha2 = "0.10"
+rand = "0.8"
+rpassword = "7.5"
 serde = { version = "1", features = ["derive"] }
 snow = "0.10"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync"] }

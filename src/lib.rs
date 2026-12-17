@@ -1,4 +1,6 @@
 //! A TCP stream protected by Noise. No remote commands or port forwarding in v1.
+mod auth;
+pub use auth::{Account, Login};
 mod session;
 pub use session::{Session, Status};
 
@@ -17,12 +19,6 @@ use tokio::{
 const PROTOCOL: &str = "Noise_NNpsk2_25519_ChaChaPoly_BLAKE2s";
 const DEADLINE: Duration = Duration::from_secs(5);
 const MAX_FRAME: usize = 1024;
-
-pub fn parse_key(code: &str) -> Result<[u8; 32], &'static str> {
-    let mut key = [0u8; 32];
-    hex::decode_to_slice(code.trim(), &mut key).map_err(|_| "配对码应为 64 位十六进制字符串")?;
-    Ok(key)
-}
 
 pub struct Link {
     socket: TcpStream,
@@ -54,7 +50,7 @@ impl Link {
         let builder = Builder::new(PROTOCOL.parse().map_err(invalid)?)
             .psk(2, key)
             .map_err(invalid)?
-            .prologue(b"oh-my-workspace/1")
+            .prologue(b"oh-my-workspace/2")
             .map_err(invalid)?;
         let mut state = if client {
             builder.build_initiator()
@@ -83,9 +79,12 @@ impl Link {
         })
     }
 
-    pub async fn open(addr: SocketAddr, key: &[u8; 32]) -> io::Result<Self> {
-        timeout(DEADLINE, async {
-            Self::handshake(TcpStream::connect(addr).await?, key, true).await
+    pub async fn open(addr: SocketAddr, login: &Login) -> io::Result<Self> {
+        timeout(Duration::from_secs(12), async {
+            let mut socket = TcpStream::connect(addr).await?;
+            socket.set_nodelay(true)?;
+            let key = login.authenticate(&mut socket).await?;
+            Self::handshake(socket, &key, true).await
         })
         .await?
     }
@@ -118,8 +117,13 @@ impl Link {
     }
 }
 
-pub async fn serve_peer(socket: TcpStream, key: &[u8; 32]) -> io::Result<()> {
-    let mut link = timeout(DEADLINE, Link::handshake(socket, key, false)).await??;
+pub async fn serve_peer(mut socket: TcpStream, account: &Account) -> io::Result<()> {
+    socket.set_nodelay(true)?;
+    let mut link = timeout(Duration::from_secs(12), async {
+        let key = account.authenticate(&mut socket).await?;
+        Link::handshake(socket, &key, false).await
+    })
+    .await??;
     // NNpsk2: the peer must demonstrate possession on the first encrypted ping.
     // Never grant access or send application data before that proof.
     loop {

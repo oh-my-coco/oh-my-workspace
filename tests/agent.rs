@@ -1,23 +1,19 @@
 use std::{
-    io::Write,
+    fs,
     process::{Command, Stdio},
 };
-
 #[test]
-fn agent_refuses_an_invalid_key_without_printing_it() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_omw-agent"))
-        .arg("127.0.0.1:0")
-        .stdin(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+fn installer_never_takes_a_password_on_the_command_line() {
+    let tmp = std::env::temp_dir().join(format!("omw-setup-{}", std::process::id()));
+    fs::create_dir(&tmp).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_omw-agent"))
+        .env("HOME", &tmp)
+        .args(["init", "not-a-real-secret"])
+        .stdin(Stdio::null())
+        .output()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(b"not-a-real-pairing-code\n")
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(!output.status.success());
-    assert!(!String::from_utf8_lossy(&output.stderr).contains("not-a-real-pairing-code"));
+    assert!(!out.status.success());
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("not-a-real-secret"));
+    assert!(!tmp.join(".config/oh-my-workspace/account.secret").exists());
+    fs::remove_dir_all(tmp).unwrap();
 }

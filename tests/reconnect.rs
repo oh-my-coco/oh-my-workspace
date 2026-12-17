@@ -1,4 +1,4 @@
-use omw_link::{serve_peer, Session, Status};
+use omw_link::{serve_peer, Account, Login, Session, Status};
 use tokio::{
     net::TcpListener,
     time::{timeout, Duration},
@@ -8,8 +8,10 @@ use tokio::{
 async fn reconnect_after_loss_but_not_manual_disconnect() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let key = [42; 32];
-    let mut session = Session::start(addr, key);
+    let login = Login::new("studio", "reconnect test only".into()).unwrap();
+    let account = std::sync::Arc::new(Account::register(&login).unwrap());
+    let key = account.clone();
+    let mut session = Session::start(addr, login);
     let first = listener.accept().await.unwrap().0;
     let server = tokio::spawn(async move { serve_peer(first, &key).await });
     assert!(matches!(
@@ -29,7 +31,7 @@ async fn reconnect_after_loss_but_not_manual_disconnect() {
         .unwrap()
         .unwrap()
         .0;
-    let server = tokio::spawn(async move { serve_peer(second, &key).await });
+    let server = tokio::spawn(async move { serve_peer(second, &account).await });
     assert!(matches!(
         session.changed().await,
         Some(Status::Connected { .. })

@@ -1,28 +1,40 @@
-use omw_link::{parse_key, Link};
-use std::io::{BufRead, BufReader, Write};
+use omw_link::{Account, Link, Login};
+use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
-
+use std::{fs, os::unix::fs::PermissionsExt};
 #[tokio::test]
-async fn real_process_accepts_valid_code_only() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_omw-agent"))
-        .arg("127.0.0.1:0")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let code = hex::encode([18u8; 32]);
-    writeln!(child.stdin.take().unwrap(), "{code}").unwrap();
-    let mut ready = String::new();
+async fn real_process_uses_protected_record_and_rejects_old_password_after_reset() {
+    let home = std::env::temp_dir().join(format!("omw-login-{}", std::process::id()));
+    fs::create_dir(&home).unwrap();
+    fs::set_permissions(&home, fs::Permissions::from_mode(0o700)).unwrap();
+    let dir = home.join(".config/oh-my-workspace");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("account.secret");
+    let old = Login::new("guest", format!("old-demo-{}!!", std::process::id())).unwrap();
+    let new = Login::new("guest", format!("new-demo-{}!!", std::process::id())).unwrap();
+    let agent = || {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_omw-agent"));
+        c.env("HOME", &home)
+            .args(["serve", "127.0.0.1:0"])
+            .stdout(Stdio::piped());
+        c
+    };
+    fs::write(&file, Account::register(&old).unwrap().encode()).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(!agent().output().unwrap().status.success());
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::write(&file, Account::register(&new).unwrap().encode()).unwrap();
+    let mut child = agent().spawn().unwrap();
+    let mut line = String::new();
     BufReader::new(child.stdout.take().unwrap())
-        .read_line(&mut ready)
+        .read_line(&mut line)
         .unwrap();
-    let addr = ready.split_whitespace().last().unwrap().parse().unwrap();
-    let wrong = Link::open(addr, &[4; 32]).await;
-    let mut good = Link::open(addr, &parse_key(&code).unwrap()).await.unwrap();
-    let reply = good.ping().await;
+    let addr = line.split_whitespace().last().unwrap().parse().unwrap();
+    let bad = Link::open(addr, &old).await;
+    let ok = Link::open(addr, &new).await;
     child.kill().unwrap();
     child.wait().unwrap();
-    assert!(matches!(wrong, Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied));
-    assert!(reply.is_ok());
-    assert!(good.ping().await.is_err());
+    fs::remove_dir_all(home).unwrap();
+    assert!(matches!(bad,Err(e) if e.kind()==std::io::ErrorKind::PermissionDenied));
+    assert!(ok.is_ok());
 }
