@@ -1,6 +1,12 @@
 //! A TCP stream protected by Noise. No remote commands or port forwarding in v1.
 mod auth;
+mod workspace;
 pub use auth::{Account, Login};
+pub use workspace::{Profile, Vault, Workspace};
+mod routes;
+pub use routes::{Report, Route};
+mod router;
+pub use router::{Router, Snapshot};
 mod session;
 pub use session::{Session, Status};
 
@@ -23,6 +29,7 @@ const MAX_FRAME: usize = 1024;
 pub struct Link {
     socket: TcpStream,
     noise: TransportState,
+    identity: String,
 }
 
 fn invalid(_: snow::Error) -> Error {
@@ -76,15 +83,22 @@ impl Link {
         Ok(Self {
             socket,
             noise: state.into_transport_mode().map_err(invalid)?,
+            identity: String::new(),
         })
+    }
+
+    pub fn identity(&self) -> &str {
+        &self.identity
     }
 
     pub async fn open(addr: SocketAddr, login: &Login) -> io::Result<Self> {
         timeout(Duration::from_secs(12), async {
             let mut socket = TcpStream::connect(addr).await?;
             socket.set_nodelay(true)?;
-            let key = login.authenticate(&mut socket).await?;
-            Self::handshake(socket, &key, true).await
+            let (key, identity) = login.authenticate(&mut socket).await?;
+            let mut link = Self::handshake(socket, &key, true).await?;
+            link.identity = identity;
+            Ok(link)
         })
         .await?
     }

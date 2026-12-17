@@ -38,7 +38,6 @@ button,input {font:inherit;color:inherit;border-radius:8px}
 input {display:block;margin-top:7px;width:100%;padding:10px 12px;background:var(--paper);border:1px solid var(--rule);font-size:14px;line-height:21px}
 input::placeholder {color:var(--muted);opacity:.85}
 :focus-visible {outline:2px solid var(--focus);outline-offset:2px}
-.endpoint {display:grid;grid-template-columns:1fr 100px;gap:15px}
 .buttons {justify-content:flex-end;margin-top:30px}
 button {cursor:pointer;border:none;background:var(--sidebar);padding:8px 16px;font-size:13px;font-weight:500;transition:background .12s}
 button:disabled {cursor:default;opacity:.55}
@@ -77,3 +76,31 @@ main:has(#editor:not([hidden])) {padding-top:clamp(20px,5vh,48px)}
 #notice:empty,#error:empty {display:none}
 #address {overflow-wrap:anywhere}
 @media(max-height:510px){#editor label {margin-top:9px} #editor input:not([type=checkbox]) {padding-block:7px} #editor .buttons {margin-top:12px}}
+
+main {min-width:0;width:min(100%,780px);padding:32px clamp(18px,3vw,42px)}
+.sub {margin:16px 0 6px}
+.sub h2 {font-size:14px}
+.sub button,.line button,#resume {font-size:13px;color:var(--focus);padding:5px 10px;background:none}
+.draft,.line {display:grid;align-items:center;gap:5px}
+.draft {grid-template-columns:24px minmax(68px,1fr) minmax(98px,2fr) 74px 25px 25px 43px 25px;margin-top:9px}
+.draft input {padding:7px;min-width:0;margin:0;font-size:13px}
+.draft button {padding:6px 0;background:none;min-height:30px}
+.draft .grip {cursor:grab;color:var(--muted);font-size:17px;-webkit-user-drag:element}
+.draft.over {background:var(--tint)}
+.draft output {grid-column:2/-1;font-size:12px;color:var(--green)}
+.draft output:empty {display:none}
+.line {grid-template-columns:10px minmax(60px,1fr) auto auto 68px;gap:10px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.line strong {font-size:13px;overflow-wrap:anywhere}
+.line::before {content:'';width:7px;height:7px;background:var(--muted);border-radius:50%}
+.line.current::before {background:var(--green)}
+.line.ok::before {background:var(--focus)}
+.line.failed::before {background:var(--red)}
+.line.pending::before {background:var(--orange)}
+.line span {font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.line.current b {color:var(--green);text-align:center;font-size:13px}
+.line.failed span,.draft output.failed {color:var(--red)}
+.line.pending span,.draft output.pending {color:var(--orange)}
+#lines {border-top:1px solid var(--rule)}
+dl {margin:17px 0}
+dl>div {padding:9px 0}
+@media(max-width:770px) {.draft {gap:2px}.line {gap:5px}}

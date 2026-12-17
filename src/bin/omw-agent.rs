@@ -32,8 +32,8 @@ fn configure(reset: bool) -> Result<()> {
     if !io::stdin().is_terminal() {
         return Err("请在交互终端设置账号和密码".into());
     }
-    let name = if reset {
-        let account = load(&file)?;
+    let previous = if reset { Some(load(&file)?) } else { None };
+    let name = if let Some(account) = &previous {
         println!("重置 Agent 账号 {} 的密码", account.username());
         account.username().to_owned()
     } else {
@@ -54,7 +54,11 @@ fn configure(reset: bool) -> Result<()> {
         return Err("两次密码不同，未保存".into());
     }
     let login = Login::new(&name, pass.to_string())?;
-    let record = Zeroizing::new(Account::register(&login)?.encode());
+    let next = match previous {
+        Some(account) => account.reset_password(&login)?,
+        None => Account::register(&login)?,
+    };
+    let record = Zeroizing::new(next.encode());
     let dir = file.parent().unwrap();
     fs::create_dir_all(dir)?;
     if !dir.symlink_metadata()?.is_dir() {

@@ -55,7 +55,10 @@ impl Login {
             password,
         })
     }
-    pub(crate) async fn authenticate(&self, socket: &mut TcpStream) -> io::Result<Secret> {
+    pub(crate) async fn authenticate(
+        &self,
+        socket: &mut TcpStream,
+    ) -> io::Result<(Secret, String)> {
         let start =
             ClientLogin::<Suite>::start(&mut OsRng, self.password.as_bytes()).map_err(denied)?;
         send(socket, &start.message.serialize()).await?;
@@ -78,7 +81,10 @@ impl Login {
         .await
         .map_err(io::Error::other)??;
         send(socket, &result.message.serialize()).await?;
-        Ok(noise_key(&result.session_key))
+        Ok((
+            noise_key(&result.session_key),
+            hex::encode(result.server_s_pk.serialize()),
+        ))
     }
 }
 type Secret = Zeroizing<[u8; 32]>;
@@ -98,7 +104,15 @@ impl Account {
         &self.username
     }
     pub fn register(login: &Login) -> io::Result<Self> {
-        let setup = ServerSetup::<Suite>::new(&mut OsRng);
+        Self::enroll(login, ServerSetup::<Suite>::new(&mut OsRng))
+    }
+    pub fn reset_password(self, login: &Login) -> io::Result<Self> {
+        if self.username != login.username {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        Self::enroll(login, self.setup)
+    }
+    fn enroll(login: &Login, setup: ServerSetup<Suite>) -> io::Result<Self> {
         let username = login.username.clone();
         let request = ClientRegistration::<Suite>::start(&mut OsRng, login.password.as_bytes())
             .map_err(denied)?;

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {save, remove, restore, display} from '../ui/model.js';
 
 const input = {id:'one', name:' Linux ', host:'10.0.0.12', port:'18746', code:'not for storage'};
-test('only persist name, address, port and id; edit and remove by id', () => {
+test('旧记录迁移为首条线路，不保存密码', () => {
   const list = save([], input);
-  assert.deepEqual(list, [{id:'one',name:'Linux',host:'10.0.0.12',port:18746}]);
+  assert.deepEqual(list, [{id:'one',name:'Linux',routes:[{name:'默认线路',host:'10.0.0.12',port:18746}]}]);
   const updated = save(list, {...input, name:'Studio'});
   assert.equal(updated.length,1);
   assert.equal(restore(JSON.stringify(updated))[0].name,'Studio');
@@ -32,4 +32,17 @@ test('no stale delay on disconnect or reconnect', () => {
   for(const state of ['offline','connecting','reconnecting','unreachable','rejected']) {
     assert.equal(display({state,ms:7}).latency,'—');
   }
+});
+test('多线路按原顺序保存，拒绝重复地址和无效端口',()=>{
+ const a={name:'内网',host:'192.0.2.1',port:18000};
+ const b={name:'外网',host:'Home.Example.org',port:'443'};
+ const pin='a'.repeat(64);
+ const [p]=save([],{...input,username:'dev',routes:[b,a],pin});
+ assert.deepEqual(p.routes,[{...b,host:'home.example.org',port:443},a]);
+ assert.equal(p.pin,pin);
+ assert.deepEqual(restore(JSON.stringify([p])),[p]);
+ for(const routes of [[],[b,b],[a,{...a,name:'重复'}],[{...b,host:'http://demo'}],[{...a,port:0}]]) assert.throws(()=>save([],{...input,routes}));
+ const [legacy]=restore(JSON.stringify([{...input,username:'dev',remember:true,auto:true}]));
+ assert.deepEqual(legacy.legacy,{host:input.host,port:18746});
+ assert.equal(legacy.auto,true);
 });

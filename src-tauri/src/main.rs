@@ -1,48 +1,16 @@
-use omw_link::{Link, Login, Session, Status};
-use std::{
-    net::{Ipv4Addr, SocketAddr},
-    sync::Mutex,
-};
+use omw_link::{Profile, Report, Route, Snapshot, Vault, Workspace};
 use tauri::State;
-
-type Current = Mutex<Option<(String, Session)>>;
-const AUTH_ERROR: &str = "登录失败，请核对 Agent 账号和密码。";
-const NETWORK_ERROR: &str = "收不到有效响应，请检查地址、端口及 Agent 版本（需 v0.1.2 或更高）。";
-
-#[derive(serde::Deserialize)]
-struct Endpoint {
-    id: String,
-    host: Ipv4Addr,
-    port: u16,
-    username: String,
-}
-impl Endpoint {
-    fn address(&self) -> Result<SocketAddr, String> {
-        if self.id.is_empty()
-            || self.id.len() > 64
-            || !self
-                .id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            || self.port == 0
-            || self.host.is_unspecified()
-            || self.host.is_multicast()
-            || self.host.is_broadcast()
-        {
-            return Err("服务器地址或端口无效".into());
-        }
-        Ok((self.host, self.port).into())
+struct Keychain;
+type Current = Workspace<Keychain>;
+impl Vault for Keychain {
+    fn read(&self, key: &str) -> Result<String, String> {
+        vault::read(key)
     }
-    fn key(&self) -> String {
-        format!("{}:{}:{}:{}", self.id, self.host, self.port, self.username)
+    fn store(&self, key: &str, password: &str) -> Result<(), String> {
+        vault::store(key, password)
     }
-    fn login(&self, input: &Option<String>) -> Result<Login, String> {
-        self.address()?;
-        let password = match input {
-            Some(s) => s.clone(),
-            None => vault::read(&self.key())?,
-        };
-        Login::new(&self.username, password).map_err(String::from)
+    fn clear(&self, key: &str) -> Result<(), String> {
+        vault::clear(key)
     }
 }
 
@@ -83,68 +51,45 @@ mod vault {
 }
 
 #[tauri::command]
-async fn test_connection(endpoint: Endpoint, password: Option<String>) -> Result<u64, String> {
-    let input = password;
-    let login = endpoint.login(&input)?;
-    let mut link = Link::open(endpoint.address()?, &login).await.map_err(|e| {
-        if e.kind() == std::io::ErrorKind::PermissionDenied {
-            AUTH_ERROR
-        } else {
-            NETWORK_ERROR
-        }
-    })?;
-    Ok(link.ping().await.map_err(|_| NETWORK_ERROR)?.as_millis() as u64)
-}
-
-#[tauri::command]
-async fn forget(endpoint: Endpoint) -> Result<(), String> {
-    endpoint.address()?;
-    vault::clear(&endpoint.key())
-}
-
-#[tauri::command]
 async fn connect(
-    endpoint: Endpoint,
-    password: Option<String>,
-    remember: bool,
     current: State<'_, Current>,
-) -> Result<(), String> {
-    let input = password;
-    let login = endpoint.login(&input)?;
-    let mut session = Session::start(endpoint.address()?, login);
-    match session.changed().await {
-        Some(Status::Connected { .. }) => (),
-        Some(Status::Rejected) => return Err(AUTH_ERROR.into()),
-        _ => return Err(NETWORK_ERROR.into()),
-    }
-    let mut slot = current.lock().map_err(|_| "无法读取连接状态")?;
-    if slot
-        .as_ref()
-        .is_some_and(|(_, s)| !matches!(s.status(), Status::Rejected | Status::Unreachable))
-    {
-        return Err("请先断开当前服务器".into());
-    }
-    if remember {
-        if let Some(pass) = input {
-            vault::store(&endpoint.key(), &pass)?;
-        }
-    }
-    *slot = Some((endpoint.id, session));
-    Ok(())
+    endpoint: Profile,
+    password: Option<String>,
+    target: Option<Route>,
+) -> Result<Snapshot, String> {
+    current.apply(&endpoint, password, target).await
 }
-
 #[tauri::command]
-fn disconnect(current: State<'_, Current>) -> Result<(), String> {
-    current.lock().map_err(|_| "无法断开连接")?.take();
-    Ok(())
+async fn test_connection(
+    current: State<'_, Current>,
+    endpoint: Profile,
+    password: Option<String>,
+) -> Result<Vec<Report>, String> {
+    current.test(&endpoint, password).await
 }
-
 #[tauri::command]
-fn snapshot(current: State<'_, Current>) -> Result<Option<(String, Status)>, String> {
-    let slot = current.lock().map_err(|_| "无法读取连接状态")?;
-    Ok(slot
-        .as_ref()
-        .map(|(id, session)| (id.clone(), session.status())))
+async fn switch_route(
+    current: State<'_, Current>,
+    id: String,
+    route: Option<Route>,
+) -> Result<Snapshot, String> {
+    current.switch(&id, route).await
+}
+#[tauri::command]
+fn recheck(current: State<'_, Current>) {
+    current.recheck()
+}
+#[tauri::command]
+fn forget(current: State<'_, Current>, endpoint: Profile) -> Result<(), String> {
+    current.forget(&endpoint)
+}
+#[tauri::command]
+fn disconnect(current: State<'_, Current>) {
+    current.disconnect()
+}
+#[tauri::command]
+fn snapshot(current: State<'_, Current>) -> Option<(String, Snapshot)> {
+    current.snapshot()
 }
 
 #[tauri::command]
@@ -167,10 +112,12 @@ async fn open_release() -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
-        .manage(Current::default())
+        .manage(Current::new(Keychain))
         .invoke_handler(tauri::generate_handler![
             connect,
             test_connection,
+            switch_route,
+            recheck,
             forget,
             disconnect,
             snapshot,

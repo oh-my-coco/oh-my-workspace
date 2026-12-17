@@ -1,117 +1,244 @@
 import {checkUpdate} from './updates.js';
-import {save, remove, restore, display} from './model.js';
+import {profile, save, remove, restore, display} from './model.js';
 
 const $ = id => document.getElementById(id);
 const storageKey = 'workspace.hosts.v1';
 const invoke = window.__TAURI__?.core.invoke;
 let list = restore(localStorage.getItem(storageKey));
 let selected = list[0];
-let editing;
-let busy = false;
-let active = false;
-let timer;
-let generation = 0;
-
-function renderList() {
-  $('list').replaceChildren();
-  $('empty').hidden = list.length !== 0;
-  for (const item of list) {
-    const button = document.createElement('button');
-    const title = document.createElement('strong');
-    const host = document.createElement('small');
-    title.textContent = item.name;
-    host.textContent = item.host;
-    button.append(title,host);
-    button.title = item.name + ' · ' + item.host;
-    button.setAttribute('aria-current', String(item.id === selected?.id));
-    button.onclick = () => show(item);
-    $('list').append(button);
-  }
-}
-
-function lock() {
-  for (const button of document.querySelectorAll('aside button,.tools button')) button.disabled = active || busy;
-  for (const field of document.querySelectorAll('main form input,main form button')) field.disabled = busy;
-  $('auto').disabled = busy || !$('remember').checked;
-  $('loginPass').disabled = busy || $('keyField').hidden;
+let editing, draftId, dragged;
+let busy = false, generation = 0;
+let data = {state:'offline'};
+const active = () => display(data).active;
+const address = r => `${r.host}:${r.port}`;
+const same = (a,b) => !!a && !!b && address(a) === address(b);
+const delay = ms => display({state:'connected',ms}).latency;
+const rows = () => [...$('routes').children];
+function node(tag,text) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  return el;
 }
 function message(error='',notice='') {
   $('error').textContent = error;
   $('notice').textContent = notice;
 }
-function status(data) {
-  const view = display(data);
-  active = view.active;
-  document.body.dataset.state = data.state;
-  $('state').textContent = view.label;
-  $('latency').textContent = view.latency;
-  $('action').textContent = selected?.username ? view.action : '补充账号';
-  $('keyField').hidden = active || !selected?.username;
-  $('loginPass').required = !selected?.remember;
-  $('loginPass').placeholder = selected?.remember ? '留空使用钥匙串，输入新密码可替换' : '输入 Agent 密码';
-  $('hint').textContent = ({connected:'已加密 · 每 3 秒检测一次', connecting:'正在验证账号和密码…',
-    reconnecting:'网络中断，正在自动重试…'})[data.state] || (!selected?.username ? '旧记录需要补充 Agent 账号。' :
-    selected.remember ? '密码由 macOS 钥匙串保管。' : '本次密码不会保存。');
-  message(view.error);
-  lock();
+function renderList() {
+  $('list').replaceChildren();
+  $('empty').hidden = list.length !== 0;
+  for (const item of list) {
+    const button = node('button','');
+    const label = item.routes.length > 1 ? `${item.routes.length} 条线路` : item.routes[0].host;
+    button.append(node('strong',item.name),node('small',label));
+    button.setAttribute('aria-current',String(item.id === selected?.id));
+    button.onclick = () => show(item);
+    $('list').append(button);
+  }
 }
-function show(item) {
-  selected = item;
-  $('password').value = $('loginPass').value = '';
-  $('editor').hidden = true;
-  $('detail').hidden = false;
-  $('title').textContent = item.name;
-  $('address').textContent = `${item.username ? item.username+'@' : ''}${item.host}:${item.port}`;
-  renderList();
-  status({state:'offline'});
-}
-const sameAccount = (a,b) => a && a.host===b.host && a.port===Number(b.port) && a.username===b.username;
-const fields = () => ({host:$('host').value.trim(),port:$('port').value,username:$('username').value.trim()});
-function options() {
-  if (!$('remember').checked) $('auto').checked=false;
-  $('auto').disabled = !$('remember').checked;
-  const saved=editing?.remember && sameAccount(editing,fields()) && $('remember').checked;
-  $('password').required=!saved;
-  $('password').placeholder=saved ? '留空使用钥匙串' : '输入 Agent 密码';
-  $('tip').textContent = $('remember').checked ? '密码存入 macOS 钥匙串。最多自动连接一台服务器。' :
-    '勾选记住密码后，可设置启动时自动连接。';
-}
-function edit(item) {
-  editing = item;
-  message();
-  $('password').value = $('loginPass').value = '';
-  $('detail').hidden = true;
-  $('editor').hidden = false;
-  $('formTitle').textContent = item ? '编辑服务器' : '添加服务器';
-  $('cancel').hidden = !selected;
-  $('name').value = item?.name ?? '';
-  $('host').value = item?.host ?? '';
-  $('port').value = item?.port ?? 18746;
-  $('username').value = item?.username ?? '';
-  $('remember').checked = !!item?.remember;
-  $('auto').checked = !!item?.auto;
-  options();
-  $('name').focus();
-}
-$('editor').oninput = () => {message();options();};
-function persist(next) {
-  localStorage.setItem(storageKey, JSON.stringify(next));
-  list = next;
+function lock() {
+  for (const el of document.querySelectorAll('main button,main input')) el.disabled = busy;
+  for (const el of document.querySelectorAll('aside button,#delete')) el.disabled = busy || active();
+  $('auto').disabled = busy || !$('remember').checked;
+  $('loginPass').disabled = busy || $('keyField').hidden;
+  $('addRoute').disabled = busy || rows().length >= 8;
+  rows().forEach((row,i,all) => {
+    const [,up,down,,del] = row.querySelectorAll('button');
+    up.disabled = busy || !i;
+    down.disabled = busy || i === all.length-1;
+    del.disabled = busy || all.length === 1;
+  });
 }
 async function operation(fn) {
   if (busy) return;
-  message(); busy = true; lock();
+  busy = true; generation++; message(); lock();
   try {
     if (!invoke) throw Error('请在 Mac 客户端中操作。');
     await fn();
-  } catch (e) {
-    if (!$('detail').hidden && !active) status({state:'offline'});
-    message(typeof e==='string' ? e : e.message || '操作失败，请重试。');
-  } finally {busy=false;lock();}
+  } catch(e) {
+    message(typeof e === 'string' ? e : e.message || '操作失败，请重试。');
+  } finally { busy = false; lock(); }
 }
+function status(next) {
+  data = next;
+  const view = display(data);
+  document.body.dataset.state = data.state;
+  $('state').textContent = view.label;
+  $('latency').textContent = view.latency;
+  $('action').textContent = selected.username ? view.action : '补充账号';
+  $('keyField').hidden = active() || !selected.username;
+  $('loginPass').required = !selected.remember;
+  $('loginPass').placeholder = selected.remember ? '留空使用钥匙串，输入新密码可替换' : '输入 Agent 密码';
+  $('hint').textContent = active() ? (data.current ? '已加密 · 每 3 秒检测一次' : '正在按优先级重试') : '自动按线路顺序连接';
+  $('policy').textContent = data.manual ? '本次手动' : '自动 · 按优先级';
+  $('resume').hidden = !data.manual;
+  $('scan').hidden = !selected.username;
+  const route = selected.routes.find(r => same(r,data.current));
+  $('address').textContent = route ? `${route.name} · ${address(route)}` : `${selected.routes.length} 条线路`;
+  $('lines').replaceChildren();
+  for (const r of selected.routes) {
+    const line = node('div','');
+    const current = same(r,data.current);
+    const report = data.reports?.find(p => same(p.route,r));
+    const info = node('div','');
+    info.append(node('strong',r.name),node('small',address(r)));
+    info.title = address(r);
+    line.className = 'line ' + (current ? 'current' : report?.error ? 'failed' : report ? 'ok' : '');
+    const result = node('span',current ? view.latency : report ? report.error || delay(report.ms) : '未检测');
+    const test = node('button','检测');
+    test.hidden = !selected.username;
+    test.onclick = () => scan(r);
+    const action = node(current ? 'b' : 'button',current ? '使用中' : '切换');
+    action.hidden = !active();
+    if (!current) action.onclick = () => switchTo(r,line,result);
+    line.append(info,result,test,action);
+    $('lines').append(line);
+  }
+  lock();
+}
+function show(item,next={state:'offline'}) {
+  selected = item; editing = null;
+  $('password').value = $('loginPass').value = '';
+  $('editor').hidden = true; $('detail').hidden = false;
+  $('title').textContent = item.name;
+  message(); renderList(); status(next);
+}
+function options() {
+  if (!$('remember').checked) $('auto').checked = false;
+  const sameUser = editing?.username && editing.username === $('username').value.trim();
+  const reusable = sameUser && (active() || (editing.remember && $('remember').checked))
+    && !(!editing.remember && $('remember').checked);
+  $('password').required = !reusable;
+  $('password').placeholder = reusable ? '留空沿用原密码' : '输入 Agent 密码';
+  $('tip').textContent = $('remember').checked ? '密码存入 macOS 钥匙串。最多自动连接一台服务器。' : '勾选记住密码后，可设置启动时自动连接。';
+  lock();
+}
+function addRoute(r) {
+  const row = $('routeRow').content.firstElementChild.cloneNode(true);
+  row.original = r;
+  const [name,host,port] = row.querySelectorAll('input');
+  const [grip,up,down,test,del] = row.querySelectorAll('button');
+  name.value = r?.name ?? (rows().length === 1 ? '外网' : `备用 ${rows().length}`);
+  host.value = r?.host ?? '';
+  port.value = r?.port ?? rows()[0]?.querySelector('[type=number]').value ?? 18746;
+  grip.ondragstart = e => {
+    if (busy) return e.preventDefault();
+    dragged = row; e.dataTransfer.setData('text/plain','route'); e.dataTransfer.effectAllowed = 'move';
+  };
+  grip.ondragend = () => { dragged = null; rows().forEach(x => x.classList.remove('over')); };
+  row.ondragover = e => { if (dragged && !busy) { e.preventDefault(); row.classList.add('over'); } };
+  row.ondragleave = () => row.classList.remove('over');
+  row.ondrop = e => {
+    e.preventDefault(); row.classList.remove('over');
+    if (!dragged || dragged === row || busy) return;
+    if (rows().indexOf(dragged) < rows().indexOf(row)) row.after(dragged); else row.before(dragged);
+    dragged = null; lock();
+  };
+  up.onclick = () => { row.previousElementSibling.before(row); lock(); };
+  down.onclick = () => { row.nextElementSibling.after(row); lock(); };
+  del.onclick = () => { row.remove(); lock(); };
+  test.onclick = () => testDraft([row]);
+  $('routes').append(row); lock();
+  if (!r) host.focus();
+}
+function edit(item) {
+  editing = item; draftId = item?.id ?? crypto.randomUUID();
+  message(); $('password').value = $('loginPass').value = '';
+  $('detail').hidden = true; $('editor').hidden = false;
+  $('formTitle').textContent = item ? '编辑服务器' : '添加服务器';
+  $('submit').textContent = active() ? '保存' : '保存并连接';
+  $('cancel').hidden = !selected;
+  $('name').value = item?.name ?? '';
+  $('username').value = item?.username ?? '';
+  $('remember').checked = !!item?.remember; $('auto').checked = !!item?.auto;
+  $('routes').replaceChildren();
+  (item?.routes ?? [{name:'内网',host:'',port:18746}]).forEach(addRoute);
+  options(); $('name').focus();
+}
+function draft(lines) {
+  const routes = lines.map(row => {
+    const [name,host,port] = [...row.querySelectorAll('input')].map(x => x.value);
+    return {name,host,port};
+  });
+  return profile({...editing,id:draftId,name:$('name').value,username:$('username').value,
+    remember:$('remember').checked,auto:$('auto').checked,routes});
+}
+function testDraft(lines) {
+  void operation(async () => {
+    const endpoint = draft(lines);
+    const outputs = lines.map(row => row.querySelector('output'));
+    outputs.forEach(o => { o.className = 'pending'; o.textContent = '检测中…'; });
+    try {
+      const reports = await invoke('test_connection',{endpoint,password:$('password').value || null});
+      reports.forEach(({ms,error},i) => {
+        outputs[i].className = error ? 'failed' : '';
+        outputs[i].textContent = error || `连接成功 · ${delay(ms)}`;
+      });
+    } finally { outputs.forEach(o => { if (o.className === 'pending') o.textContent = ''; }); }
+  });
+}
+function persist(next) {
+  localStorage.setItem(storageKey,JSON.stringify(next)); list = next;
+}
+async function connect(endpoint,password) {
+  const old = list.find(x => x.id === endpoint.id);
+  message('',active() ? '正在保存…' : '正在按优先级连接…');
+  const index = editing && data.current ? rows().findIndex(row => same(row.original,data.current)) : -1;
+  const changed = endpoint.routes[index];
+  const target = changed && !same(changed,data.current) ? changed : null;
+  const next = await invoke('connect',{endpoint,password,target});
+  const item = profile({...endpoint,pin:next.identity});
+  const updated = save(list,item);
+  try { persist(updated); } catch {
+    list = updated; show(item,next);
+    throw Error('已连接，但本机配置写入失败。请检查存储空间并重新保存。');
+  }
+  show(item,next);
+  if (old?.remember && (!item.remember || old.username !== item.username || old.legacy)) {
+    try { await invoke('forget',{endpoint:old}); }
+    catch { message('已保存，但旧密码未清除，请在钥匙串中检查。'); }
+  }
+}
+function switchTo(route,line,result) {
+  void operation(async () => {
+    if (line) { line.className = 'line pending'; result.textContent = '切换中…'; }
+    try { status(await invoke('switch_route',{id:selected.id,route})); }
+    catch(e) { status(data); throw e; }
+  });
+}
+function scan(route) {
+  void operation(async () => {
+    const routes = route ? [route] : selected.routes;
+    const endpoint = {...selected,routes};
+    const password = active() ? null : $('loginPass').value || null;
+    message('','正在验证线路…');
+    const reports = await invoke('test_connection',{endpoint,password});
+    const rest = (data.reports || []).filter(p => !routes.some(r => same(r,p.route)));
+    status({...data,reports:[...rest,...reports]});
+    message(reports.filter(p => p.error).map(p => `${address(p.route)}：${p.error}`).join('；'),
+      `检测完成，${reports.filter(p => !p.error).length}/${routes.length} 条可用`);
+  });
+}
+$('editor').oninput = () => {
+  message(); options(); rows().forEach(r => r.querySelector('output').textContent = '');
+};
+$('addRoute').onclick = () => addRoute();
 $('add').onclick = () => edit();
 $('edit').onclick = () => edit(selected);
-$('cancel').onclick = () => show(selected);
+$('cancel').onclick = () => show(selected,data);
+$('test').onclick = () => testDraft(rows());
+$('scan').onclick = () => scan();
+$('resume').onclick = () => switchTo(null);
+$('editor').onsubmit = e => {
+  e.preventDefault(); void operation(() => connect(draft(rows()),$('password').value || null));
+};
+$('pair').onsubmit = e => {
+  e.preventDefault();
+  if (!selected.username) return edit(selected);
+  void operation(async () => {
+    if (active()) { await invoke('disconnect'); show(selected); }
+    else await connect(selected,$('loginPass').value || null);
+  });
+};
 $('delete').onclick = () => {
   $('confirm').returnValue = '';
   $('confirm').showModal();
@@ -125,86 +252,16 @@ $('confirm').onclose = () => {
     if (selected) show(selected); else edit();
   });
 };
-async function refresh(version) {
+async function refresh() {
+  if (busy || !active() || !$('editor').hidden) return;
+  const ticket = generation;
   try {
-    const result = await invoke('snapshot');
-    if (version!==generation) return;
-    if (!result) return status({state:'offline'});
-    const [id,data] = result;
-    if (selected?.id!==id) {
-      const item=list.find(p=>p.id===id);
-      if (!item) { await invoke('disconnect'); return status({state:'offline'}); }
-      show(item);
-    }
-    status(data);
-  } catch {
-    if (version!==generation) return;
-    status({state:'reconnecting'});
-    message('暂时读不到连接状态。');
-  }
-  if (active) timer=setTimeout(()=>refresh(version),800);
+    const snapshot = await invoke('snapshot');
+    if (ticket !== generation || !$('editor').hidden) return;
+    const next = snapshot?.[1] ?? {state:'offline'};
+    if (JSON.stringify(next) !== JSON.stringify(data)) status(next);
+  } catch { message('暂时无法读取连接状态。'); }
 }
-async function connect(endpoint,password,next) {
-  const version=++generation;
-  clearTimeout(timer);
-  if (next) $('submit').textContent='正在连接…';
-  else status({state:'connecting'});
-  try {
-    await invoke('connect',{endpoint,password,remember:!!endpoint.remember});
-  } catch (e) {
-    active=false;
-    throw e;
-  } finally { $('submit').textContent='保存并连接'; }
-  if (next) {
-    try {
-      if (editing?.remember && (!endpoint.remember || !sameAccount(editing,endpoint))) {
-        await invoke('forget',{endpoint:editing});
-      }
-      persist(next);
-    } catch (e) {
-      await invoke('disconnect');
-      throw e;
-    }
-  }
-  show(endpoint);
-  await refresh(version);
-}
-function fromForm(test) {
-  if (!$('editor').reportValidity()) return;
-  const id = editing?.id ?? crypto.randomUUID();
-  const input={...fields(),id,name:$('name').value,remember:$('remember').checked,auto:$('auto').checked};
-  const password=$('password').value || null;
-  void operation(async()=>{
-    const next=save(list,input);
-    const endpoint=next.find(s=>s.id===id);
-    if (test) {
-      $('test').textContent='测试中…';
-      try {
-        const ms=await invoke('test_connection',{endpoint,password});
-        message('',`测试成功 · 往返延迟 ${ms || '< 1'} ms，未保存。`);
-      } finally { $('test').textContent='测试连接'; }
-    } else {
-      $('password').value='';
-      await connect(endpoint,password,next);
-    }
-  });
-}
-$('test').onclick = () => fromForm(true);
-$('editor').onsubmit = event => {event.preventDefault();fromForm(false);};
-$('pair').onsubmit = event => {
-  event.preventDefault();
-  if (!selected.username) return edit(selected);
-  const pass=$('loginPass').value || null;
-  $('loginPass').value='';
-  void operation(async()=>{
-    if (!active) return connect(selected,pass);
-    const version=++generation;
-    clearTimeout(timer);
-    try {await invoke('disconnect');status({state:'offline'});}
-    catch(e) {await refresh(version);throw e;}
-  });
-};
-
 async function notifyUpdate() {
   const version = await invoke('app_version');
   $('version').textContent = `v${version}`;
@@ -228,10 +285,17 @@ async function notifyUpdate() {
 renderList();
 if (selected) show(selected); else edit();
 if (invoke) {
-  void operation(async()=>{
-    if (await invoke('snapshot')) return refresh(generation);
-    const target=list.find(p=>p.auto && p.remember && p.username);
-    if (target) {show(target);await connect(target,null);}
+  void operation(async () => {
+    const snapshot = await invoke('snapshot');
+    if (snapshot) {
+      const item = list.find(p => p.id === snapshot[0]);
+      if (item) return show(item,snapshot[1]);
+      await invoke('disconnect');
+    }
+    const target = list.find(p => p.auto && p.remember && p.username);
+    if (target) { show(target); await connect(target,null); }
   });
+  setInterval(refresh,1000);
+  window.addEventListener('online',() => { if (active()) void invoke('recheck').catch(()=>{}); });
   void notifyUpdate().catch(()=>{});
 }

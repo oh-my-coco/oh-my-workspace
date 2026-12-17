@@ -20,10 +20,22 @@
       <h1 id="formTitle">添加服务器</h1>
       <p>使用安装 Agent 时设置的账号和密码，不是 Linux 登录密码。</p>
       <label>名称<input id="name" maxlength="40" placeholder="我的服务器" required></label>
-      <div class="endpoint">
-        <label>IP 地址<input id="host" placeholder="例如 192.168.1.10" spellcheck="false" required></label>
-        <label>端口<input id="port" type="number" min="1" max="65535" value="18746" required></label>
-      </div>
+      <div class="row sub"><h2>连接线路</h2><button type="button" id="addRoute">＋ 添加线路</button></div>
+      <p>拖动左侧手柄或用箭头调整优先级。建议把内网放在第一条。</p>
+      <div id="routes"></div>
+      <template id="routeRow">
+        <div class="draft">
+          <button class="grip" type="button" draggable="true" title="拖动排序" aria-label="拖动排序">⠿</button>
+          <input aria-label="线路名称" placeholder="名称" maxlength="24" required>
+          <input aria-label="IPv4 地址或域名" placeholder="IP 地址或域名" spellcheck="false" required>
+          <input aria-label="端口" placeholder="端口" type="number" min="1" max="65535" required>
+          <button type="button" title="上移" aria-label="上移">↑</button>
+          <button type="button" title="下移" aria-label="下移">↓</button>
+          <button type="button">测试</button>
+          <button type="button" class="danger" title="移除线路" aria-label="移除线路">×</button>
+          <output></output>
+        </div>
+      </template>
       <div class="credentials">
         <label>Agent 账号<input id="username" maxlength="64" spellcheck="false" autocapitalize="none" required placeholder="安装时设置的账号"></label>
         <label>密码<input id="password" type="password" autocomplete="off" required placeholder="输入 Agent 密码"></label>
@@ -41,7 +53,10 @@
       <dl>
         <div><dt>连接状态</dt><dd id="state" role="status">未连接</dd></div>
         <div><dt>往返延迟</dt><dd id="latency">—</dd></div>
+        <div><dt>连接策略</dt><dd><span id="policy"></span> <button id="resume" hidden>恢复自动</button></dd></div>
       </dl>
+      <div class="row sub"><h2>连接线路</h2><button id="scan">全部检测</button></div>
+      <div id="lines"></div>
       <form id="pair" autocomplete="off">
         <label id="keyField">密码<input id="loginPass" type="password" autocomplete="off" placeholder="输入 Agent 密码"></label>
         <div class="row connect"><p id="hint"></p><button class="primary" id="action" type="submit">连接服务器</button></div>
