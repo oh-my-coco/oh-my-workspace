@@ -10,7 +10,7 @@ test('the packaged page has the controls and the native commands it uses', () =>
   assert.match(page, /type="password"/);
   assert.match(page, /src="app.js"/);
   for (const [,id] of js.matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(page.includes(`id="${id}"`),id);
-  for (const cmd of ['connect','disconnect','snapshot']) {
+  for (const cmd of ['connect','disconnect','snapshot','app_version','open_release']) {
     assert.ok(js.includes(`invoke('${cmd}'`));
     assert.ok(rust.includes(`fn ${cmd}(`));
   }

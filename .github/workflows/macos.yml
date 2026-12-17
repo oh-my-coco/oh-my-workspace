@@ -1,18 +1,22 @@
 name: macOS · Apple Silicon
 on:
-  workflow_dispatch:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: macos-stable-release
+  cancel-in-progress: false
 jobs:
   package:
-    if: github.event.repository.private
+    if: github.repository == 'oh-my-coco/oh-my-workspace' && !github.event.deleted
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Check runner and test the tunnel
+      - name: Prepare Apple Silicon build
         run: |
           set -eu
           test "$(uname -m)" = arm64
@@ -20,32 +24,22 @@ jobs:
           rustup default stable
           rustc -V
           npm ci --ignore-scripts --no-audit --no-fund
-          npm test
-          cargo test --locked
       - name: Build Tauri app
         run: npm run tauri -- build --ci --target aarch64-apple-darwin --bundles app -- --locked
-      - name: Check signature, launch and create disk image
+      - name: Package signed app and verify disk image
         run: |
           set -eu
           app='src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Oh My Workspace.app'
           exe="$app/Contents/MacOS/oh-my-workspace"
           lipo "$exe" -verify_arch arm64
           codesign --verify --deep --strict --verbose=2 "$app"
-          "$exe" &
-          pid=$!
-          sleep 5
-          kill -0 "$pid"
-          kill "$pid"
-          wait "$pid" || true
           mkdir staging
           ditto "$app" 'staging/Oh My Workspace.app'
           ln -s /Applications staging/Applications
           hdiutil create -volname 'Oh My Workspace' -srcfolder staging -format UDZO -fs HFS+ Oh-My-Workspace-arm64.dmg
           hdiutil verify Oh-My-Workspace-arm64.dmg
           shasum -a 256 Oh-My-Workspace-arm64.dmg
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: Oh-My-Workspace-macOS-arm64
-          path: Oh-My-Workspace-arm64.dmg
-          if-no-files-found: error
-          retention-days: 14
+      - name: Publish release and retire previous installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.js

@@ -1,3 +1,4 @@
+import {checkUpdate} from './updates.js';
 import {save, remove, restore, display} from './model.js';
 
 const $ = id => document.getElementById(id);
@@ -151,4 +152,27 @@ $('pair').onsubmit = async event => {
 
 renderList();
 if (selected) show(selected); else edit();
-if (invoke) await refresh(generation);
+async function notifyUpdate() {
+  const version = await invoke('app_version');
+  $('version').textContent = `v${version}`;
+  const tag = await checkUpdate(version);
+  if (!tag) return;
+  $('available').textContent = tag;
+  $('updateInfo').textContent = `当前版本 v${version}。下载后手动替换应用即可。`;
+  $('later').onclick = () => $('update').close();
+  $('download').onclick = async () => {
+    try {
+      await invoke('open_release');
+      $('update').close();
+    } catch {
+      $('updateInfo').textContent = '无法打开浏览器，请前往项目的 Releases 页面下载。';
+    }
+  };
+  if ($('confirm').open) $('confirm').addEventListener('close', () => $('update').showModal(), {once:true});
+  else $('update').showModal();
+}
+
+if (invoke) {
+  void refresh(generation);
+  void notifyUpdate().catch(() => {});
+}

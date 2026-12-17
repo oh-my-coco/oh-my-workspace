@@ -2256,7 +2256,7 @@ dependencies = [
 
 [[package]]
 name = "oh-my-workspace"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "omw-link",
  "serde",
@@ -2266,7 +2266,7 @@ dependencies = [
 
 [[package]]
 name = "omw-link"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "hex",
  "serde",

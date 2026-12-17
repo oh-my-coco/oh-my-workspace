@@ -41,10 +41,34 @@ fn snapshot(current: State<'_, Current>) -> Result<Option<(String, Status)>, Str
         .map(|(id, session)| (id.clone(), session.status())))
 }
 
+#[tauri::command]
+fn app_version(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+// No URL or command arguments from the webview or from release metadata.
+#[tauri::command]
+async fn open_release() -> Result<(), String> {
+    let result = std::process::Command::new("/usr/bin/open")
+        .arg("https://github.com/oh-my-coco/oh-my-workspace/releases/latest")
+        .status();
+    if result.is_ok_and(|status| status.success()) {
+        Ok(())
+    } else {
+        Err("无法打开浏览器，请前往项目的 Releases 页面下载。".into())
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Current::default())
-        .invoke_handler(tauri::generate_handler![connect, disconnect, snapshot])
+        .invoke_handler(tauri::generate_handler![
+            connect,
+            disconnect,
+            snapshot,
+            app_version,
+            open_release
+        ])
         .run(tauri::generate_context!())
         .expect("无法启动工作空间");
 }

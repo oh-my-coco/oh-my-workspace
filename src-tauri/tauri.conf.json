@@ -1,14 +1,14 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Oh My Workspace",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "com.ohmycoco.workspace",
   "build": { "frontendDist": "../ui" },
   "app": {
     "withGlobalTauri": true,
     "windows": [{"label":"main", "title":"Oh My Workspace", "width":860, "height":555, "minWidth":710, "minHeight":485, "center":true}],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'",
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https://api.github.com/repos/oh-my-coco/oh-my-workspace/releases/latest; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'",
       "capabilities": [{"identifier":"local-ui", "windows":["main"], "permissions":[]}]
     }
   },
