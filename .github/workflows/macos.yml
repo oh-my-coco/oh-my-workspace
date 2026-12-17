@@ -29,7 +29,7 @@ jobs:
           set -eu
           app='src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Oh My Workspace.app'
           exe="$app/Contents/MacOS/oh-my-workspace"
-          lipo -verify_arch arm64 "$exe"
+          lipo "$exe" -verify_arch arm64
           codesign --verify --deep --strict --verbose=2 "$app"
           "$exe" &
           pid=$!
