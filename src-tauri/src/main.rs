@@ -45,7 +45,7 @@ mod vault {
     }
     fn lookup(key: &str, message: &str) -> Result<String, String> {
         let data = get_generic_password(SERVICE, key).map_err(|e| match e.code() {
-            -25300 => "未找到已保存的密码，请输入 Agent 密码后连接。",
+            -25300 => "未找到已保存的密码，请输入密码后连接。",
             _ => message,
         })?;
         String::from_utf8(data).map_err(|_| "请重新输入密码。".into())
@@ -53,7 +53,7 @@ mod vault {
     pub fn store(key: &str, password: &str) -> Result<(), String> {
         let _access = ACCESS.lock().map_err(|_| "钥匙串暂不可用。")?;
         set_generic_password(SERVICE, key, password.as_bytes())
-            .map_err(|_| "无法写入钥匙串，请允许访问或取消记住密码。".into())
+            .map_err(|_| "无法保存密码，请允许访问钥匙串后重试。".into())
     }
     pub fn clear(key: &str) -> Result<(), String> {
         let _access = ACCESS.lock().map_err(|_| "钥匙串暂不可用。")?;

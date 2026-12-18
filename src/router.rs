@@ -59,8 +59,8 @@ fn remember(view: &mut Snapshot, route: &Route, result: Result<u64, &'static str
 }
 fn reason(error: &str) -> String {
     match error {
-        MISMATCH => "身份不符：目标不是已绑定的 Agent，未切换。",
-        AUTH => "登录失败，请核对 Agent 账号和密码。",
+        MISMATCH => "身份不符：目标不是已绑定的服务器，未切换。",
+        AUTH => "登录失败，请核对账号和密码。",
         _ => "线路无法连接，请检查地址、端口和网络。",
     }
     .into()

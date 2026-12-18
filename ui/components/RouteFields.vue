@@ -1,0 +1,111 @@
+<script setup>
+import {
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
+  Trash2,
+  Check,
+  WifiOff,
+} from '@lucide/vue'
+import { Button, Field, FieldLabel, Input } from '@omw/ui'
+import { display } from '../model'
+import { ref } from 'vue'
+const props = defineProps({
+  index: Number,
+  count: Number,
+  showName: Boolean,
+  report: Object,
+  busy: Boolean,
+})
+const row = defineModel({ type: Object, required: true })
+const emit = defineEmits(['move', 'remove', 'check', 'dropAt', 'drag'])
+const over = ref(false)
+function drag(e) {
+  if (props.busy) return e.preventDefault()
+  e.dataTransfer.setData('text/plain', 'route')
+  e.dataTransfer.effectAllowed = 'move'
+  emit('drag')
+}
+</script>
+<template>
+  <div
+    class="flex flex-col gap-2"
+    :class="{ 'ring-2 ring-ring': over, 'rounded-xl border p-2': count > 1 }"
+    @dragover.prevent="over = true"
+    @dragleave="over = false"
+    @drop.prevent="() => { over = false; emit('dropAt') }"
+  >
+    <div v-if="count > 1" class="flex items-center gap-1">
+      <button
+        type="button"
+        draggable="true"
+        class="flex h-11 cursor-grab items-center text-muted-foreground"
+        :aria-label="$t('drag')"
+        :title="$t('drag')"
+        @dragstart="drag"
+        @dragend="() => { over = false; emit('drag', true) }"
+      >
+        <GripVertical class="size-4" />{{ index + 1 }}
+      </button>
+      <Input
+        v-model="row.name"
+        maxlength="24"
+        :aria-label="$t('routeName')"
+        :placeholder="$t('routeName')"
+        class="h-11 min-w-0 flex-1"
+      />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        class="size-11"
+        :disabled="index === 0"
+        :title="$t('up')"
+        :aria-label="$t('up')"
+        @click="emit('move', index - 1)"
+        ><ArrowUp
+      /></Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        class="size-11"
+        :disabled="index === count - 1"
+        :title="$t('down')"
+        :aria-label="$t('down')"
+        @click="emit('move', index + 1)"
+        ><ArrowDown
+      /></Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        class="size-11"
+        :disabled="count === 1"
+        :aria-label="$t('removeRoute')"
+        :title="$t('removeRoute')"
+        @click="emit('remove')"
+        ><Trash2
+      /></Button>
+    </div>
+    <Field v-if="count===1 && showName" class="gap-1.5">
+      <FieldLabel :for="'route-'+row.key">{{$t('routeName')}}</FieldLabel>
+      <Input :id="'route-'+row.key" v-model="row.name" maxlength="24" :aria-label="$t('routeName')" class="h-11" />
+    </Field>
+    <div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
+      <Field class="min-w-0 gap-1.5">
+        <FieldLabel :for="'host-'+row.key">{{$t('address')}}</FieldLabel>
+        <Input :id="'host-'+row.key" v-model="row.host" :aria-label="$t('host')" :placeholder="$t('host')" :spellcheck="false" autocapitalize="none" class="h-11" />
+      </Field>
+      <Field class="min-w-0 gap-1.5">
+        <FieldLabel :for="'port-'+row.key">{{$t('port')}}</FieldLabel>
+        <Input :id="'port-'+row.key" v-model="row.port" inputmode="numeric" maxlength="5" :aria-label="$t('port')" class="h-11 tabular-nums" />
+      </Field>
+    </div>
+    <div v-if="count>1||report" class="flex items-center justify-end gap-2">
+      <WifiOff v-if="report?.error" class="size-4" :aria-label="$t('routeFailure')"/>
+      <output v-else-if="report" class="flex items-center gap-2 text-xs"><Check class="size-4"/>{{display({state:'connected',ms:report.ms}).latency}}</output>
+      <Button v-if="count>1" type="button" variant="secondary" size="sm" class="h-11" :aria-label="$t('check')+' '+row.name" @click="emit('check')">{{$t('check')}}</Button>
+    </div>
+  </div>
+</template>

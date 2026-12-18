@@ -55,7 +55,7 @@ impl Profile {
                 self.id, r.host, r.port, self.username
             ));
         }
-        Err("请输入 Agent 密码".into())
+        Err("请输入密码".into())
     }
 }
 struct Active {
@@ -108,7 +108,7 @@ impl<V: Vault> Workspace<V> {
         match input {
             Some(pass) => Ok(pass),
             None if p.remember => self.vault.read(&p.saved_key()?),
-            _ => Err("请输入 Agent 密码".into()),
+            _ => Err("请输入密码".into()),
         }
     }
     pub async fn connect(&self, p: &Profile, input: Option<String>) -> Result<Snapshot, String> {
