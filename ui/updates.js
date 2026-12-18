@@ -34,3 +34,49 @@ export async function checkUpdate(version, request = fetch) {
     clearTimeout(timeout);
   }
 }
+
+const resumeKey = 'workspace.update.resume';
+export function beforeRestart(storage,version,profile) {
+  storage.setItem(resumeKey,JSON.stringify({version,id:profile?.id ?? null,at:Date.now()}));
+}
+export function cancelRestart(storage) { storage.removeItem(resumeKey); }
+export function startupTarget(storage,version,profiles) {
+  const saved = storage.getItem(resumeKey);
+  if (saved) {
+    cancelRestart(storage);
+    let previous;
+    try { previous = JSON.parse(saved); } catch { return; }
+    const age = Date.now() - previous?.at;
+    if (previous?.version === version && age >= 0 && age < 600000) {
+      return profiles.find(p => p.id === previous.id);
+    }
+  }
+  return profiles.find(p => p.auto && p.remember && p.username);
+}
+
+// Native code owns the package. Only the explicit confirmation calls install.
+export function updater(invoke, render) {
+  let state = 'idle', version = null;
+  function set(next, detail='') {
+    state = next;
+    render({state,version,detail});
+  }
+  return {
+    phase: () => state,
+    later() { if (state === 'ready') set('ready','later'); },
+    async check() {
+      if (!['idle','current','error'].includes(state)) return;
+      set('checking');
+      try {
+        version = await invoke('prepare_update');
+        set(version ? 'ready' : 'current');
+      } catch { set('error','无法下载或验证更新，点击重试'); }
+    },
+    async install() {
+      if (state !== 'ready') return;
+      set('installing');
+      try { await invoke('install_update',{version}); }
+      catch { set('error','安装失败，请重试或手动下载'); }
+    }
+  };
+}

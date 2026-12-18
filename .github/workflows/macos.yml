@@ -85,6 +85,16 @@ jobs:
           hdiutil create -volname 'Oh My Workspace' -srcfolder staging -format UDZO -fs HFS+ Oh-My-Workspace-arm64.dmg
           hdiutil verify Oh-My-Workspace-arm64.dmg
           shasum -a 256 Oh-My-Workspace-arm64.dmg
+          COPYFILE_DISABLE=1 tar -czf Oh-My-Workspace-arm64.app.tar.gz -C staging 'Oh My Workspace.app'
+      - name: Sign the updater archive for this version
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.OMW_UPDATER_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          set -eu
+          test -n "$TAURI_SIGNING_PRIVATE_KEY"
+          node_modules/.bin/tauri signer sign --app-version "${RELEASE_TAG#v}" Oh-My-Workspace-arm64.app.tar.gz >/dev/null
+          test -s Oh-My-Workspace-arm64.app.tar.gz.sig
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           name: linux-agent

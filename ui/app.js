@@ -1,4 +1,4 @@
-import {checkUpdate} from './updates.js';
+import {updater,beforeRestart,cancelRestart,startupTarget} from './updates.js';
 import {profile, save, remove, restore, display} from './model.js';
 
 const $ = id => document.getElementById(id);
@@ -37,7 +37,7 @@ function renderList() {
 }
 function lock() {
   for (const el of document.querySelectorAll('main button,main input')) el.disabled = busy;
-  for (const el of document.querySelectorAll('aside button,#delete')) el.disabled = busy || active();
+  for (const el of document.querySelectorAll('#add,#list button,#delete')) el.disabled = busy || active();
   $('auto').disabled = busy || !$('remember').checked;
   $('loginPass').disabled = busy || $('keyField').hidden;
   $('addRoute').disabled = busy || rows().length >= 8;
@@ -263,23 +263,59 @@ async function refresh() {
   } catch { message('暂时无法读取连接状态。'); }
 }
 async function notifyUpdate() {
-  const version = await invoke('app_version');
-  $('version').textContent = `v${version}`;
-  const tag = await checkUpdate(version);
-  if (!tag) return;
-  $('available').textContent = tag;
-  $('updateInfo').textContent = `当前版本 v${version}。下载后手动替换应用即可。`;
-  $('later').onclick = () => $('update').close();
-  $('download').onclick = async () => {
-    try {
-      await invoke('open_release');
-      $('update').close();
-    } catch {
-      $('updateInfo').textContent = '无法打开浏览器，请前往项目的 Releases 页面下载。';
+  const current = await invoke('app_version');
+  $('version').textContent = `v${current}`;
+  const panel = $('updatePanel'), status = $('updateStatus'), bar = $('updateProgress');
+  const dialog = $('update');
+  panel.hidden = false;
+  function prompt() {
+    if (busy || $('confirm').open || dialog.open) return;
+    const warning = !$('editor').hidden ? '未保存的编辑会丢失。' : '';
+    const connection = !active() ? '' : selected.remember ? '重启后会尝试重新连接当前服务器。' : '未记住密码，重启后需手动连接。';
+    $('updateInfo').textContent = `更新包已验证。${connection}${warning}选择「稍后再说」可继续使用当前版本。`;
+    dialog.showModal();
+  }
+  const manager = updater((cmd,args) => {
+    if (cmd === 'install_update') {
+      beforeRestart(localStorage,args.version,active() ? selected : null);
+      return invoke(cmd,args).catch(error => { cancelRestart(localStorage); throw error; });
     }
+    const progress = new window.__TAURI__.core.Channel();
+    progress.onmessage = ([bytes,total]) => {
+      if (manager.phase() !== 'checking') return;
+      bar.hidden = false;
+      if (total) {
+        bar.value = Math.min(100,Math.floor(bytes*100/total));
+        status.textContent = bar.value === 100 ? '正在验证更新…' : `正在下载更新 · ${bar.value}%`;
+      } else {
+        bar.removeAttribute('value');
+        status.textContent = `正在下载 · ${(bytes/1048576).toFixed(1)} MB`;
+      }
+    };
+    return invoke('prepare_update',{progress});
+  },({state,version,detail}) => {
+    bar.hidden = true;
+    panel.className = state;
+    status.disabled = ['checking','installing'].includes(state);
+    $('download').hidden = state !== 'error';
+    status.textContent = ({checking:'正在检查更新…',current:'已是最新版 · 再次检查',
+      ready:`v${version} 已就绪 · 查看更新`,installing:'正在安装并重启…',error:detail})[state];
+    if (state === 'ready') {
+      $('available').textContent = `v${version}`;
+      if (detail !== 'later' && $('editor').hidden && document.hasFocus()) prompt();
+    }
+  });
+  status.onclick = () => manager.phase() === 'ready' ? prompt() : manager.check();
+  $('later').onclick = () => { dialog.close(); manager.later(); };
+  $('restart').onclick = () => {
+    if (busy || manager.phase() !== 'ready') return;
+    dialog.close();
+    void operation(() => manager.install());
   };
-  if ($('confirm').open) $('confirm').addEventListener('close', () => $('update').showModal(), {once:true});
-  else $('update').showModal();
+  $('download').onclick = () => invoke('open_release').catch(() => {
+    status.textContent = '无法打开浏览器，请稍后重试';
+  });
+  await manager.check();
 }
 
 renderList();
@@ -292,9 +328,10 @@ if (invoke) {
       if (item) return show(item,snapshot[1]);
       await invoke('disconnect');
     }
-    const target = list.find(p => p.auto && p.remember && p.username);
+    const target = startupTarget(localStorage,await invoke('app_version'),list);
     if (target) {
       show(target);
+      if (!target.remember || !target.username) return;
       message('','正在自动连接…');
       const next = await invoke('auto_connect',{endpoint:target});
       show(target,next);

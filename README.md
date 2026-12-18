@@ -4,6 +4,14 @@
 
 [下载 Mac 客户端](https://github.com/oh-my-coco/oh-my-workspace/releases/latest/download/Oh-My-Workspace-arm64.dmg) · [下载 Linux Agent](https://github.com/oh-my-coco/oh-my-workspace/releases/latest/download/omw-agent-linux-x86_64.tar.gz) · [版本说明与 SHA-256 校验值](https://github.com/oh-my-coco/oh-my-workspace/releases/latest)
 
+## 应用内更新（Mac）
+
+从 v0.1.4 或更早版本升级，请先手动安装一次 v0.1.5 或更高版本。退出旧版，把 DMG 里的应用拖进「应用程序」，从那里启动，不要直接从磁盘映像运行。建议先保留一份旧版应用，遇到问题可退出新版，换回备份。无需更换 Linux Agent。
+
+以后启动时会在后台下载新的完整应用包，侧栏显示进度，下载不影响连接。验证通过后，点 **重启并更新** 才会替换应用。点 **稍后再说** 后，可从侧栏再次打开更新提示。正常退出不安装，已下载的包只在本次运行期间保留。失败时可以重试或手动下载。
+
+重启会断开连接，请先保存编辑。重启后会尝试恢复原来连接的服务器，不改变默认自动连接设置。未记住密码或钥匙串需要重新授权时，需要手动连接一次。更新签名用于确认包和版本，并不等同于 Apple 公证。
+
 **从 v0.1.3 升级：只需更换 Mac 客户端。** 退出旧版，把新应用放进「应用程序」后再打开。无需重置密码或重装 Agent。
 
 ### 怎样让启动时自动连接，不弹钥匙串窗口？
@@ -97,7 +105,7 @@ tar -xzf agent.tar.gz && bash install.sh
 | 启动新版 | `systemctl --user start omw-account.service` |
 | 停止并取消自动启动 | `systemctl --user disable --now omw-account.service` |
 
-要更换地址、端口或更新 Agent，请先停止新版服务，再用新安装包运行 `bash install.sh`。已有账号会保留。客户端启动时检查 GitHub 上的新版本，只提醒，不会自动安装或替你升级 Linux 服务。
+要更换地址、端口或更新 Agent，请先停止新版服务，再用新安装包运行 `bash install.sh`。已有账号会保留。Mac 的应用内更新不会升级 Linux 服务。
 
 ## 连不上时先看这里
 

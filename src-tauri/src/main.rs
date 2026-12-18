@@ -126,6 +126,85 @@ fn snapshot(current: State<'_, Current>) -> Option<(String, Snapshot)> {
     current.snapshot()
 }
 
+// Only Rust holds the verified bytes. The webview cannot choose an archive,
+// signing key, download URL or installation path.
+#[cfg(target_os = "macos")]
+#[derive(Default)]
+struct Pending(std::sync::Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>)>>);
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+async fn prepare_update(
+    app: tauri::AppHandle,
+    pending: State<'_, Pending>,
+    progress: tauri::ipc::Channel<(u64, Option<u64>)>,
+) -> Result<Option<String>, String> {
+    use std::time::Duration;
+    use tauri_plugin_updater::UpdaterExt;
+    if let Some((staged, _)) = pending.0.lock().map_err(|_| "更新状态不可用")?.as_ref() {
+        return Ok(Some(staged.version.clone()));
+    }
+    let updater = app
+        .updater_builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|_| "更新配置无效")?;
+    let Some(mut update) = updater.check().await.map_err(|_| "暂时无法检查更新")? else {
+        return Ok(None);
+    };
+    let v = update.version.clone();
+    let url=format!("https://github.com/oh-my-coco/oh-my-workspace/releases/download/v{v}/Oh-My-Workspace-arm64.app.tar.gz");
+    if v.split('.').count() != 3
+        || !v
+            .split('.')
+            .all(|s| s.parse::<u64>().is_ok_and(|n| n.to_string() == s))
+        || update.download_url.as_str() != url
+    {
+        return Err("更新来源或版本不符".into());
+    }
+    update.timeout = Some(Duration::from_secs(240));
+    let mut received = 0u64;
+    let mut last = 0;
+    let bytes = update
+        .download(
+            |chunk, total| {
+                received += chunk as u64;
+                if last == 0 || received - last >= 65536 || Some(received) == total {
+                    let _ = progress.send((received, total));
+                    last = received;
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(|_| "下载或签名验证失败")?;
+    // download() verifies both the archive and the signed version.
+    *pending.0.lock().map_err(|_| "更新状态不可用")? = Some((update, bytes));
+    Ok(Some(v))
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+async fn install_update(
+    app: tauri::AppHandle,
+    pending: State<'_, Pending>,
+    version: String,
+) -> Result<(), String> {
+    let (update, bytes) = {
+        let mut slot = pending.0.lock().map_err(|_| "更新状态不可用")?;
+        if slot.as_ref().map(|(u, _)| u.version.as_str()) != Some(version.as_str()) {
+            return Err("没有对应的已验证更新".into());
+        }
+        slot.take().ok_or("更新已失效")?
+    };
+    // install() verifies again before replacing the running app bundle.
+    tauri::async_runtime::spawn_blocking(move || update.install(bytes))
+        .await
+        .map_err(|_| "安装任务中断")?
+        .map_err(|_| "无法安装，请确认应用已移入「应用程序」")?;
+    app.restart()
+}
+
 #[tauri::command]
 fn app_version(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
@@ -145,7 +224,12 @@ async fn open_release() -> Result<(), String> {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(Pending::default());
+    builder
         .manage(Current::new(Keychain))
         .invoke_handler(tauri::generate_handler![
             connect,
@@ -156,6 +240,10 @@ fn main() {
             forget,
             disconnect,
             snapshot,
+            #[cfg(target_os = "macos")]
+            prepare_update,
+            #[cfg(target_os = "macos")]
+            install_update,
             app_version,
             open_release
         ])

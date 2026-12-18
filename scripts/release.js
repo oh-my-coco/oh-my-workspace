@@ -1,12 +1,41 @@
 import {execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
-import {readFileSync} from 'node:fs';
+import {createHash,createPublicKey,verify} from 'node:crypto';
+import {readFileSync, writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {setTimeout as pause} from 'node:timers/promises';
 import {installer, newer, stable} from '../ui/updates.js';
 
 const linux = 'omw-agent-linux-x86_64.tar.gz';
-const files = [installer, linux];
+const archive = 'Oh-My-Workspace-arm64.app.tar.gz';
+const files = [installer, linux, archive, 'latest.json'];
+// Verify the CLI's prehashed Minisign payload and its authenticated comment
+// before publishing. The native updater independently verifies on each Mac.
+export function verifyArchive(data, signature, publicKey, version) {
+  const decode = s => Buffer.from(s,'base64');
+  const lines = s => decode(s).toString('utf8').trimEnd().split(/\r?\n/);
+  const pub = decode(lines(publicKey)[1] || '');
+  const [,encoded,comment,global] = lines(signature);
+  const sig = decode(encoded || '');
+  if (pub.length!==42 || sig.length!==74 || sig.toString('ascii',0,2)!=='ED' ||
+      !pub.subarray(2,10).equals(sig.subarray(2,10)) || !comment?.startsWith('trusted comment: ') || !global) {
+    throw Error('签名格式错误或公钥不匹配');
+  }
+  const key = createPublicKey({format:'der',type:'spki',key:Buffer.concat([
+    Buffer.from('302a300506032b6570032100','hex'),pub.subarray(10)
+  ])});
+  const signed = comment.slice('trusted comment: '.length);
+  const body = sig.subarray(10);
+  if (!verify(null,createHash('blake2b512').update(data).digest(),key,body) ||
+      !verify(null,Buffer.concat([body,Buffer.from(signed)]),key,decode(global)) ||
+      signed.split('\t').find(f=>f.startsWith('version:')) !== `version:${version}`) {
+    throw Error('更新包签名或签名版本不匹配');
+  }
+}
+export function manifest(tag, signature) {
+  if (!stable(tag) || !signature.trim()) throw Error('版本或更新签名无效');
+  const url = `https://github.com/oh-my-coco/oh-my-workspace/releases/download/${tag}/${archive}`;
+  return {version:tag.slice(1),platforms:{'darwin-aarch64':{url,signature:signature.trim()}}};
+}
 const published = r => !r.draft && !r.prerelease && stable(r.tag_name);
 export function requireNewTag(tag, version, releases) {
   if (!stable(tag) || tag !== `v${version}`) throw Error('标签和应用版本不符');
@@ -38,13 +67,17 @@ function list() {
 
 async function publish() {
   const tag = process.env.GITHUB_REF_NAME;
-  const {version} = JSON.parse(readFileSync('src-tauri/tauri.conf.json','utf8'));
+  const {version,plugins} = JSON.parse(readFileSync('src-tauri/tauri.conf.json','utf8'));
+  const signature = readFileSync(archive+'.sig','utf8').trim();
+  verifyArchive(readFileSync(archive),signature,plugins.updater.pubkey,version);
+  const update = manifest(tag,signature);
+  writeFileSync('latest.json',JSON.stringify(update,null,2)+'\n');
   const digests = Object.fromEntries(files.map(name => [name,
     'sha256:' + createHash('sha256').update(readFileSync(name)).digest('hex')]));
   const before = list();
   requireNewTag(tag,version,before);
   if (!before.some(r => published(r) && r.tag_name === tag)) {
-    const notes = `启动自动连接改为静默读取钥匙串，不再重复写入密码。若提示自动连接已暂停，请留空密码框，点「连接服务器」，确认应用可信后在系统弹窗选择「始终允许」。无需重装 Linux Agent。[安装与迁移说明](https://github.com/oh-my-coco/oh-my-workspace/blob/${tag}/README.md)\n\nMac：Apple 芯片，macOS 13+，临时签名，未经过 Apple 公证。Linux：x86_64。\n\nSHA-256:\n\n` + files.map(name => `- ${name}: \`${digests[name].slice(7)}\``).join('\n');
+    const notes = `Mac 版支持后台下载并验证更新，只有点击「重启并更新」才会安装。从 v0.1.4 或更早版本升级，请先下载 DMG，将应用放入「应用程序」。无需重装 Linux Agent。[安装与迁移说明](https://github.com/oh-my-coco/oh-my-workspace/blob/${tag}/README.md)\n\nMac：Apple 芯片，macOS 13+，临时签名，未经过 Apple 公证。Linux：x86_64。\n\nSHA-256:\n\n` + files.map(name => `- ${name}: \`${digests[name].slice(7)}\``).join('\n');
     console.log(gh('release','create',tag,...files,'--verify-tag','--latest',
       '--title',`Oh My Workspace ${tag}`,'--notes',notes));
   }

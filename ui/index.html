@@ -13,6 +13,11 @@
     <div class="row"><h2>服务器</h2><button id="add" aria-label="添加服务器" title="添加服务器">+</button></div>
     <nav id="list" aria-label="服务器列表"></nav>
     <p id="empty">还没有保存的服务器</p>
+    <div id="updatePanel" hidden>
+      <button id="updateStatus" aria-live="polite">检查更新</button>
+      <progress id="updateProgress" max="100" aria-label="更新下载进度" hidden></progress>
+      <button id="download" hidden>手动下载</button>
+    </div>
     <footer>Oh My Workspace <span id="version"></span></footer>
   </aside>
   <main>
@@ -67,11 +72,11 @@
   </main>
   <dialog id="confirm"><h2>删除服务器？</h2><p>删除本机的服务器记录和已记住的密码，不会更改服务器。</p><form method="dialog" class="buttons"><button value="cancel">取消</button><button value="remove" class="danger">确认删除</button></form></dialog>
   <dialog id="update" aria-labelledby="updateTitle">
-    <h2 id="updateTitle">发现新版本 <span id="available"></span></h2>
+    <h2 id="updateTitle">更新已就绪 · <span id="available"></span></h2>
     <p id="updateInfo"></p>
     <div class="buttons">
       <button id="later" autofocus>稍后再说</button>
-      <button id="download" class="primary">前往 GitHub 下载</button>
+      <button id="restart" class="primary">重启并更新</button>
     </div>
   </dialog>
 </body>
