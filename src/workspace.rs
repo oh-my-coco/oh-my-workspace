@@ -4,6 +4,8 @@ use serde::Deserialize;
 use std::sync::{Arc, Mutex};
 
 pub trait Vault {
+    /// Must fail rather than request user interaction.
+    fn read_silent(&self, key: &str) -> Result<String, String>;
     fn read(&self, key: &str) -> Result<String, String>;
     fn store(&self, key: &str, password: &str) -> Result<(), String>;
     fn clear(&self, key: &str) -> Result<(), String>;
@@ -112,6 +114,21 @@ impl<V: Vault> Workspace<V> {
     pub async fn connect(&self, p: &Profile, input: Option<String>) -> Result<Snapshot, String> {
         self.apply(p, input, None).await
     }
+    /// Startup never writes credentials or falls back to an interactive read.
+    pub async fn auto_connect(&self, p: &Profile) -> Result<Snapshot, String> {
+        let _edit = self.edits.lock().await;
+        p.validate()?;
+        if !p.remember || p.pin.is_none() || p.legacy.is_some() {
+            return Err("请先点「连接服务器」完成首次验证，再使用自动连接。".into());
+        }
+        if self.snapshot().is_some() {
+            return Err("已有正在使用的连接。".into());
+        }
+        let pass = self.vault.read_silent(&p.saved_key()?)?;
+        let login = Login::new(&p.username, pass)?;
+        let router = Arc::new(Router::connect(p.routes.clone(), login, p.pin.clone()).await?);
+        Ok(self.activate(p, router))
+    }
     pub async fn apply(
         &self,
         p: &Profile,
@@ -129,6 +146,7 @@ impl<V: Vault> Workspace<V> {
                 .await?;
             return Ok(router.snapshot());
         }
+        let should_store = p.remember && (input.is_some() || p.pin.is_none());
         let pass = zeroize::Zeroizing::new(self.password(p, input)?);
         let login = Login::new(&p.username, pass.to_string())?;
         // Before the first migration, authenticate the original address only.
@@ -150,16 +168,19 @@ impl<V: Vault> Workspace<V> {
         if target.is_some() {
             router.edit(p.routes.clone()).await?;
         }
-        if p.remember {
+        if should_store {
             self.vault.store(&p.key(router.identity()), &pass)?;
         }
+        Ok(self.activate(p, router))
+    }
+    fn activate(&self, p: &Profile, router: Arc<Router>) -> Snapshot {
         let result = router.snapshot();
         *self.current.lock().unwrap() = Some(Active {
             id: p.id.clone(),
             username: p.username.clone(),
             router,
         });
-        Ok(result)
+        result
     }
     pub async fn test(&self, p: &Profile, input: Option<String>) -> Result<Vec<Report>, String> {
         let old = self.existing(p)?;

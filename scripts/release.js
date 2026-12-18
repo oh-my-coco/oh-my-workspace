@@ -44,7 +44,7 @@ async function publish() {
   const before = list();
   requireNewTag(tag,version,before);
   if (!before.some(r => published(r) && r.tag_name === tag)) {
-    const notes = `支持在线编辑、多线路检测和手动或自动切换。已有 v0.1.2 Agent 无需重装，先用原地址连接一次。新装请在 Linux 上设置独立账号。[安装与迁移说明](https://github.com/oh-my-coco/oh-my-workspace/blob/${tag}/README.md)\n\nMac：Apple 芯片，macOS 13+，临时签名，未经过 Apple 公证。Linux：x86_64。\n\nSHA-256:\n\n` + files.map(name => `- ${name}: \`${digests[name].slice(7)}\``).join('\n');
+    const notes = `启动自动连接改为静默读取钥匙串，不再重复写入密码。若提示自动连接已暂停，请留空密码框，点「连接服务器」，确认应用可信后在系统弹窗选择「始终允许」。无需重装 Linux Agent。[安装与迁移说明](https://github.com/oh-my-coco/oh-my-workspace/blob/${tag}/README.md)\n\nMac：Apple 芯片，macOS 13+，临时签名，未经过 Apple 公证。Linux：x86_64。\n\nSHA-256:\n\n` + files.map(name => `- ${name}: \`${digests[name].slice(7)}\``).join('\n');
     console.log(gh('release','create',tag,...files,'--verify-tag','--latest',
       '--title',`Oh My Workspace ${tag}`,'--notes',notes));
   }

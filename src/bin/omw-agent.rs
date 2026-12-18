@@ -27,6 +27,37 @@ fn load(file: &Path) -> Result<Account> {
     }
     Ok(Account::decode(&Zeroizing::new(fs::read_to_string(file)?))?)
 }
+// rpassword prints its prompt before entering raw mode. Also hide echo
+// during that gap, on the same controlling terminal used by rpassword.
+struct HiddenInput(std::fs::File, libc::termios);
+impl HiddenInput {
+    fn begin() -> io::Result<Self> {
+        use std::os::fd::AsRawFd;
+        let tty = OpenOptions::new().read(true).write(true).open("/dev/tty")?;
+        let mut original = std::mem::MaybeUninit::uninit();
+        // SAFETY: tty is open and tcgetattr initializes the output on success.
+        if unsafe { libc::tcgetattr(tty.as_raw_fd(), original.as_mut_ptr()) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let original = unsafe { original.assume_init() };
+        let mut hidden = original;
+        hidden.c_lflag &= !(libc::ECHO | libc::ECHONL);
+        // SAFETY: hidden is a valid termios from this same file descriptor.
+        if unsafe { libc::tcsetattr(tty.as_raw_fd(), libc::TCSANOW, &hidden) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Self(tty, original))
+    }
+}
+impl Drop for HiddenInput {
+    fn drop(&mut self) {
+        use std::os::fd::AsRawFd;
+        // SAFETY: the guard owns both the terminal and its original settings.
+        if unsafe { libc::tcsetattr(self.0.as_raw_fd(), libc::TCSANOW, &self.1) } != 0 {
+            eprintln!("无法恢复终端回显，请执行 stty echo");
+        }
+    }
+}
 fn configure(reset: bool) -> Result<()> {
     let file = path()?;
     if !io::stdin().is_terminal() {
@@ -46,10 +77,12 @@ fn configure(reset: bool) -> Result<()> {
         io::stdin().read_line(&mut text)?;
         text.trim().to_owned()
     };
+    let hidden = HiddenInput::begin()?;
     let pass = Zeroizing::new(rpassword::prompt_password(
         "Agent 密码（12–128 个字符，输入时不显示）：",
     )?);
     let confirm = Zeroizing::new(rpassword::prompt_password("再次输入密码：")?);
+    drop(hidden);
     if pass != confirm {
         return Err("两次密码不同，未保存".into());
     }

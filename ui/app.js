@@ -293,7 +293,12 @@ if (invoke) {
       await invoke('disconnect');
     }
     const target = list.find(p => p.auto && p.remember && p.username);
-    if (target) { show(target); await connect(target,null); }
+    if (target) {
+      show(target);
+      message('','正在自动连接…');
+      const next = await invoke('auto_connect',{endpoint:target});
+      show(target,next);
+    }
   });
   setInterval(refresh,1000);
   window.addEventListener('online',() => { if (active()) void invoke('recheck').catch(()=>{}); });

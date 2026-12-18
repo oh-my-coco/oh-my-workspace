@@ -746,10 +746,11 @@ dependencies = [
 
 [[package]]
 name = "omw-link"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "hex",
  "if-addrs",
+ "libc",
  "opaque-ke",
  "rand",
  "rpassword",

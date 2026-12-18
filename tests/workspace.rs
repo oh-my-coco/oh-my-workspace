@@ -5,9 +5,22 @@ use std::{
 };
 use tokio::net::TcpListener;
 #[derive(Default, Clone)]
-struct Memory(Arc<Mutex<HashMap<String, String>>>);
+struct Memory(
+    Arc<Mutex<HashMap<String, String>>>,
+    Arc<Mutex<Vec<&'static str>>>,
+);
 impl Vault for Memory {
+    fn read_silent(&self, k: &str) -> Result<String, String> {
+        self.1.lock().unwrap().push("silent");
+        self.0
+            .lock()
+            .unwrap()
+            .get(k)
+            .cloned()
+            .ok_or("locked".into())
+    }
     fn read(&self, k: &str) -> Result<String, String> {
+        self.1.lock().unwrap().push("interactive");
         self.0
             .lock()
             .unwrap()
@@ -16,10 +29,12 @@ impl Vault for Memory {
             .ok_or("missing".to_string())
     }
     fn store(&self, k: &str, p: &str) -> Result<(), String> {
+        self.1.lock().unwrap().push("store");
         self.0.lock().unwrap().insert(k.into(), p.into());
         Ok(())
     }
     fn clear(&self, k: &str) -> Result<(), String> {
+        self.1.lock().unwrap().push("delete");
         self.0.lock().unwrap().remove(k);
         Ok(())
     }
@@ -76,9 +91,51 @@ async fn migrate_then_edit_without_interrupting_session() {
     assert_eq!(w.snapshot().unwrap().1.current, Some(r));
     w.disconnect();
     p.routes.pop();
+    v.1.lock().unwrap().clear();
     assert!(w.connect(&p, None).await.is_ok());
+    assert_eq!(
+        *v.1.lock().unwrap(),
+        ["interactive"],
+        "不应重写已记住的密码"
+    );
+    w.disconnect();
+    v.1.lock().unwrap().clear();
+    for _ in 0..2 {
+        let client = Workspace::new(v.clone());
+        assert!(client.auto_connect(&p).await.is_ok());
+        client.disconnect();
+    }
+    assert_eq!(*v.1.lock().unwrap(), ["silent", "silent"]);
+    v.1.lock().unwrap().clear();
+    w.connect(&p, Some(pass)).await.unwrap();
+    assert_eq!(*v.1.lock().unwrap(), ["store"]);
     w.disconnect();
     w.forget(&p).unwrap();
     assert!(v.0.lock().unwrap().is_empty());
     server.abort();
+}
+#[tokio::test]
+async fn startup_never_falls_back_to_an_interactive_prompt() {
+    let v = Memory::default();
+    let w = Workspace::new(v.clone());
+    let mut p = Profile {
+        id: "fixture".into(),
+        username: "test".into(),
+        pin: Some("a".repeat(64)),
+        legacy: None,
+        remember: true,
+        routes: vec![Route {
+            host: "127.0.0.1".into(),
+            port: 1,
+        }],
+    };
+    assert_eq!(w.auto_connect(&p).await.unwrap_err(), "locked");
+    assert!(w.snapshot().is_none());
+    p.remember = false;
+    assert!(w.auto_connect(&p).await.is_err());
+    p.remember = true;
+    p.pin = None;
+    p.legacy = Some(p.routes[0].clone());
+    assert!(w.auto_connect(&p).await.is_err());
+    assert_eq!(*v.1.lock().unwrap(), ["silent"]);
 }

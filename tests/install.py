@@ -1,5 +1,5 @@
 """Run the interactive installer against a disposable HOME and loopback port."""
-import os, pty, sys, pathlib, tempfile, select, socket, time, secrets, subprocess, signal
+import os, pty, sys, pathlib, tempfile, select, socket, time, secrets, subprocess, signal, termios
 
 binary = pathlib.Path(sys.argv[1]).resolve()
 installer = pathlib.Path('scripts/install.sh').resolve()
@@ -23,9 +23,12 @@ def interactive(args, prompts, success):
                 data+=chunk
                 assert all(s.encode() not in data for s in (old,new)), 'password echoed'
             if prompt:
+                if answer in (old,new):
+                    assert not termios.tcgetattr(fd)[3] & termios.ECHO, 'echo enabled at password prompt'
                 data=b''
                 os.write(fd,(answer+'\n').encode())
         assert (os.waitpid(pid,0)[1]==0)==success, 'unexpected exit status'
+        assert termios.tcgetattr(fd)[3] & termios.ECHO, 'terminal echo not restored'
     finally:
         os.close(fd)
         try: os.kill(pid, signal.SIGKILL);os.waitpid(pid,0)

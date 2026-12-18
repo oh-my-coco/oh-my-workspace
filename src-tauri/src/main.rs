@@ -3,6 +3,9 @@ use tauri::State;
 struct Keychain;
 type Current = Workspace<Keychain>;
 impl Vault for Keychain {
+    fn read_silent(&self, key: &str) -> Result<String, String> {
+        vault::read_silent(key)
+    }
     fn read(&self, key: &str) -> Result<String, String> {
         vault::read(key)
     }
@@ -20,16 +23,40 @@ mod vault {
         delete_generic_password, get_generic_password, set_generic_password,
     };
     const SERVICE: &str = "com.ohmycoco.workspace.agent";
+    use security_framework::os::macos::keychain::SecKeychain;
+    use std::sync::Mutex;
+    // Interaction policy can affect other keychain calls. Scope the guard to
+    // one synchronous lookup, never to network work or across an await.
+    static ACCESS: Mutex<()> = Mutex::new(());
+    const PAUSED: &str =
+        "自动连接已暂停。请点「连接服务器」授权钥匙串；确认应用可信后，选「始终允许」。";
+    pub fn read_silent(key: &str) -> Result<String, String> {
+        let _access = ACCESS.lock().map_err(|_| PAUSED)?;
+        let _guard = if SecKeychain::user_interaction_allowed().map_err(|_| PAUSED)? {
+            Some(SecKeychain::disable_user_interaction().map_err(|_| PAUSED)?)
+        } else {
+            None
+        };
+        lookup(key, PAUSED)
+    }
     pub fn read(key: &str) -> Result<String, String> {
-        let data = get_generic_password(SERVICE, key)
-            .map_err(|_| "无法读取钥匙串，请重新输入密码或允许访问。")?;
+        let _access = ACCESS.lock().map_err(|_| "钥匙串暂不可用。")?;
+        lookup(key, "无法读取钥匙串，请重新输入密码或允许访问。")
+    }
+    fn lookup(key: &str, message: &str) -> Result<String, String> {
+        let data = get_generic_password(SERVICE, key).map_err(|e| match e.code() {
+            -25300 => "未找到已保存的密码，请输入 Agent 密码后连接。",
+            _ => message,
+        })?;
         String::from_utf8(data).map_err(|_| "请重新输入密码。".into())
     }
     pub fn store(key: &str, password: &str) -> Result<(), String> {
+        let _access = ACCESS.lock().map_err(|_| "钥匙串暂不可用。")?;
         set_generic_password(SERVICE, key, password.as_bytes())
             .map_err(|_| "无法写入钥匙串，请允许访问或取消记住密码。".into())
     }
     pub fn clear(key: &str) -> Result<(), String> {
+        let _access = ACCESS.lock().map_err(|_| "钥匙串暂不可用。")?;
         match delete_generic_password(SERVICE, key) {
             Ok(()) => Ok(()),
             Err(e) if e.code() == -25300 => Ok(()),
@@ -39,6 +66,9 @@ mod vault {
 }
 #[cfg(not(target_os = "macos"))]
 mod vault {
+    pub fn read_silent(_: &str) -> Result<String, String> {
+        Err("仅 macOS 支持钥匙串".into())
+    }
     pub fn read(_: &str) -> Result<String, String> {
         Err("仅 macOS 支持钥匙串".into())
     }
@@ -50,6 +80,10 @@ mod vault {
     }
 }
 
+#[tauri::command]
+async fn auto_connect(current: State<'_, Current>, endpoint: Profile) -> Result<Snapshot, String> {
+    current.auto_connect(&endpoint).await
+}
 #[tauri::command]
 async fn connect(
     current: State<'_, Current>,
@@ -115,6 +149,7 @@ fn main() {
         .manage(Current::new(Keychain))
         .invoke_handler(tauri::generate_handler![
             connect,
+            auto_connect,
             test_connection,
             switch_route,
             recheck,

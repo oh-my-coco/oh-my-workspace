@@ -12,7 +12,7 @@ test('the packaged page has the controls and the native commands it uses', () =>
   for (const id of ['username','password','remember','auto','test','routes','addRoute','lines','scan','resume']) assert.ok(page.includes(`id="${id}"`));
   assert.ok(!page.includes('配对码'));
   for (const [,id] of js.matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(page.includes(`id="${id}"`),id);
-  for (const cmd of ['connect','switch_route','recheck','test_connection','forget','disconnect','snapshot','app_version','open_release']) {
+  for (const cmd of ['connect','auto_connect','switch_route','recheck','test_connection','forget','disconnect','snapshot','app_version','open_release']) {
     assert.ok(js.includes(`invoke('${cmd}'`));
     assert.ok(rust.includes(`fn ${cmd}(`));
   }
