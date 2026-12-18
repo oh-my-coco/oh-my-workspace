@@ -15,7 +15,7 @@ async fn identify(account: &Account, login: &Login) -> String {
     id
 }
 #[tokio::test]
-async fn same_server_different_addresses_but_not_same_password_other_agent() {
+async fn same_server_different_addresses_but_not_same_password_other_server() {
     let login = Login::new("demo", "local test password".to_string()).unwrap();
     let home = Account::register(&login).unwrap();
     let unrelated = Account::register(&login).unwrap();

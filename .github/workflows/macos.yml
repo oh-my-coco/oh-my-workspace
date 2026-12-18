@@ -28,20 +28,20 @@ jobs:
         with:
           ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
-      - name: Package standalone Linux Agent
+      - name: Package standalone Linux server
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
           rustup target add x86_64-unknown-linux-musl
-          cargo build --release --locked --target x86_64-unknown-linux-musl --bin omw-agent
+          cargo build --release --locked --target x86_64-unknown-linux-musl --bin omw-server
           mkdir dist
-          cp target/x86_64-unknown-linux-musl/release/omw-agent scripts/install.sh dist/
-          test "$(dist/omw-agent --version)" = "omw-agent ${RELEASE_TAG#v}"
-          tar -czf omw-agent-linux-x86_64.tar.gz -C dist omw-agent install.sh
+          cp target/x86_64-unknown-linux-musl/release/omw-server scripts/install.sh dist/
+          test "$(dist/omw-server --version)" = "omw-server ${RELEASE_TAG#v}"
+          tar -czf omw-server-linux-x86_64.tar.gz -C dist omw-server install.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: linux-agent
-          path: omw-agent-linux-x86_64.tar.gz
+          name: linux-server
+          path: omw-server-linux-x86_64.tar.gz
           if-no-files-found: error
           retention-days: 1
   package:
@@ -97,7 +97,7 @@ jobs:
           test -s Oh-My-Workspace-arm64.app.tar.gz.sig
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
-          name: linux-agent
+          name: linux-server
       - name: Publish release and retire previous installers
         env:
           GH_TOKEN: ${{ github.token }}

@@ -22,7 +22,7 @@ mod vault {
     use security_framework::passwords::{
         delete_generic_password, get_generic_password, set_generic_password,
     };
-    const SERVICE: &str = "com.ohmycoco.workspace.agent";
+    const SERVICE: &str = "com.ohmycoco.workspace.server";
     use security_framework::os::macos::keychain::SecKeychain;
     use std::sync::Mutex;
     // Interaction policy can affect other keychain calls. Scope the guard to

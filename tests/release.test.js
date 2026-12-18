@@ -22,8 +22,8 @@ test('signed manifest pins the arm64 package to its exact release',()=>{
 
 const asset = {name:installer, state:'uploaded', size:50, id:7};
 const latest = {tag_name:'v0.1.10', assets:[asset], draft:false, prerelease:false};
-const agent = {...asset, id:9, name:'omw-agent-linux-x86_64.tar.gz', digest:'sha256:def'};
-const old = {...latest, tag_name:'v0.1.9',assets:[{...asset,id:6},{id:8,name:'other.zip'},{...agent,id:5}]};
+const server = {...asset, id:9, name:'omw-server-linux-x86_64.tar.gz', digest:'sha256:def'};
+const old = {...latest, tag_name:'v0.1.9',assets:[{...asset,id:6},{id:8,name:'other.zip'},{...server,id:5}]};
 test('never publish an older version or a version different from the app',()=>{
   assert.doesNotThrow(()=> requireNewTag('v0.1.10','0.1.10',[old]));
   assert.throws(()=>requireNewTag('v0.1.9','0.1.9',[latest]));
@@ -33,7 +33,7 @@ test('never publish an older version or a version different from the app',()=>{
 test('only remove older Mac installers after the new release and its digest are confirmed',()=>{
   const list = [old,latest,{...old,draft:true},{...old,prerelease:true},{...old,tag_name:'unrelated'}];
   const updates = ['Oh-My-Workspace-arm64.app.tar.gz','latest.json'].map((name,i)=>({...asset,id:i+10,name,digest:'sha256:'+i}));
-  const ready = {...latest,assets:[{...asset,digest:'sha256:abc'},agent,...updates]};
+  const ready = {...latest,assets:[{...asset,digest:'sha256:abc'},server,...updates]};
   const digests = Object.fromEntries(ready.assets.map(a=>[a.name,a.digest]));
   for(const missing of ready.assets) {
     assert.throws(()=>oldInstallers(list,{...ready,assets:ready.assets.filter(a=>a!==missing)},latest.tag_name,digests));

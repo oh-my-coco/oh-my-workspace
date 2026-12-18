@@ -1,4 +1,4 @@
-//! One local registration per Agent. Both sides bind the username in OPAQUE;
+//! One local registration per server. Both sides bind the username in OPAQUE;
 //! neither username nor password needs a cleartext field on the network.
 use crate::{receive, send};
 use opaque_ke::{

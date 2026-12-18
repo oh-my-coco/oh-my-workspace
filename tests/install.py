@@ -40,25 +40,25 @@ with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as home:
     with socket.socket() as s:
         s.bind(('127.0.0.1',0)); port=str(s.getsockname()[1])
     root=pathlib.Path(home)
-    (root/'omw-agent').write_bytes(binary.read_bytes());(root/'omw-agent').chmod(0o700)
+    (root/'omw-server').write_bytes(binary.read_bytes());(root/'omw-server').chmod(0o700)
     (root/'install.sh').write_bytes(installer.read_bytes())
-    interactive(['bash',str(root/'install.sh'),'--prepare-only'],[('监听 IP','127.0.0.1'),('监听端口',port),('Agent 账号','tester'),('Agent 密码',old),('再次输入密码',old)],True)
+    interactive(['bash',str(root/'install.sh'),'--prepare-only'],[('监听 IP','127.0.0.1'),('监听端口',port),('账号（','tester'),('密码（',old),('再次输入密码',old)],True)
     secret=root/'.config/oh-my-workspace/account.secret'
     assert secret.stat().st_mode & 0o777==0o600
     original=secret.read_text();assert old not in original
-    exe=str(root/'.local/bin/omw-agent')
+    exe=str(root/'.local/bin/omw-server')
     interactive([exe,'init'],[],False)
-    interactive([exe,'reset-password'],[('Agent 密码',new),('再次输入密码',old)],False)
+    interactive([exe,'reset-password'],[('密码（',new),('再次输入密码',old)],False)
     assert secret.read_text()==original
-    interactive([exe,'reset-password'],[('Agent 密码',new),('再次输入密码',new)],True)
+    interactive([exe,'reset-password'],[('密码（',new),('再次输入密码',new)],True)
     assert secret.read_text()!=original and new not in secret.read_text()
-    unit=root/'.config/systemd/user/omw-account.service'
+    unit=root/'.config/systemd/user/omw-server.service'
     assert '127.0.0.1:'+port in unit.read_text() and new not in unit.read_text()
     print('install / mode 0600 / mismatch / reset / no password echo: OK')
     if len(sys.argv)>2:
-        agent=subprocess.Popen([exe,'serve','127.0.0.1:'+port],stdout=subprocess.PIPE)
+        server=subprocess.Popen([exe,'serve','127.0.0.1:'+port],stdout=subprocess.PIPE)
         try:
-            assert agent.stdout is not None and agent.stdout.readline().startswith(b'Agent listening')
+            assert server.stdout is not None and server.stdout.readline().startswith(b'omw-server listening')
             subprocess.run([sys.argv[2],'127.0.0.1:'+port],input=(old+'\n'+new+'\n').encode(),timeout=20,check=True)
         finally:
-            agent.terminate();agent.wait()
+            server.terminate();server.wait()

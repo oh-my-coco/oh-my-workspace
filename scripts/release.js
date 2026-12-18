@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {setTimeout as pause} from 'node:timers/promises';
 import {installer, newer, stable} from '../ui/updates.js';
 
-const linux = 'omw-agent-linux-x86_64.tar.gz';
+const linux = 'omw-server-linux-x86_64.tar.gz';
 const archive = 'Oh-My-Workspace-arm64.app.tar.gz';
 const files = [installer, linux, archive, 'latest.json'];
 // Verify the CLI's prehashed Minisign payload and its authenticated comment
@@ -77,7 +77,7 @@ async function publish() {
   const before = list();
   requireNewTag(tag,version,before);
   if (!before.some(r => published(r) && r.tag_name === tag)) {
-    const notes = `新版采用竖屏暗色界面，按服务器分组管理线路。保存并连接成功后，密码自动存入 macOS 钥匙串，启动时自动连接可单独开启。原有服务器记录继续可用。\n\nMac 版支持后台下载并验证更新，只有点击「重启并更新」才会安装。从 v0.1.4 或更早版本升级，请先下载 DMG，将应用放入「应用程序」。无需重装 Linux Agent。[安装与迁移说明](https://github.com/oh-my-coco/oh-my-workspace/blob/${tag}/README.md)\n\nMac：Apple 芯片，macOS 13+，临时签名，未经过 Apple 公证。Linux：x86_64。\n\nSHA-256:\n\n` + files.map(name => `- ${name}: \`${digests[name].slice(7)}\``).join('\n');
+    const notes = `v0.1.8 全项目改用「服务端」命名（omw-server / omw-server.service），不再保留旧名兼容；客户端钥匙串标识更新，升级后需重新输入密码。Linux 服务端需用新安装包重新安装。界面保持竖屏暗色，保存并连接成功后密码自动存入 macOS 钥匙串，启动时自动连接可单独开启。\n\nMac 版支持后台下载并验证更新，只有点击「重启并更新」才会安装。从 v0.1.4 或更早版本升级，请先下载 DMG，将应用放入「应用程序」。[安装与迁移说明](https://github.com/oh-my-coco/oh-my-workspace/blob/${tag}/README.md)\n\nMac：Apple 芯片，macOS 13+，临时签名，未经过 Apple 公证。Linux：x86_64。\n\nSHA-256:\n\n` + files.map(name => `- ${name}: \`${digests[name].slice(7)}\``).join('\n');
     console.log(gh('release','create',tag,...files,'--verify-tag','--latest',
       '--title',`Oh My Workspace ${tag}`,'--notes',notes));
   }

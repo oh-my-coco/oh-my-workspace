@@ -12,8 +12,8 @@ async fn real_process_uses_protected_record_and_rejects_old_password_after_reset
     let file = dir.join("account.secret");
     let old = Login::new("guest", format!("old-demo-{}!!", std::process::id())).unwrap();
     let new = Login::new("guest", format!("new-demo-{}!!", std::process::id())).unwrap();
-    let agent = || {
-        let mut c = Command::new(env!("CARGO_BIN_EXE_omw-agent"));
+    let server = || {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_omw-server"));
         c.env("HOME", &home)
             .args(["serve", "127.0.0.1:0"])
             .stdout(Stdio::piped());
@@ -21,10 +21,10 @@ async fn real_process_uses_protected_record_and_rejects_old_password_after_reset
     };
     fs::write(&file, Account::register(&old).unwrap().encode()).unwrap();
     fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
-    assert!(!agent().output().unwrap().status.success());
+    assert!(!server().output().unwrap().status.success());
     fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
     fs::write(&file, Account::register(&new).unwrap().encode()).unwrap();
-    let mut child = agent().spawn().unwrap();
+    let mut child = server().spawn().unwrap();
     let mut line = String::new();
     BufReader::new(child.stdout.take().unwrap())
         .read_line(&mut line)

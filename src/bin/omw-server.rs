@@ -21,7 +21,7 @@ fn path() -> Result<PathBuf> {
 fn load(file: &Path) -> Result<Account> {
     let meta = file
         .symlink_metadata()
-        .map_err(|_| "请先执行 omw-agent init 设置账号")?;
+        .map_err(|_| "请先执行 omw-server init 设置账号")?;
     if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 || meta.len() > 4096 {
         return Err("账号文件无效或权限过宽，文件权限应为 600".into());
     }
@@ -65,13 +65,13 @@ fn configure(reset: bool) -> Result<()> {
     }
     let previous = if reset { Some(load(&file)?) } else { None };
     let name = if let Some(account) = &previous {
-        println!("重置 Agent 账号 {} 的密码", account.username());
+        println!("重置账号 {} 的密码", account.username());
         account.username().to_owned()
     } else {
         if file.try_exists()? {
-            return Err("账号已存在，请用 omw-agent reset-password 重置密码".into());
+            return Err("账号已存在，请用 omw-server reset-password 重置密码".into());
         }
-        print!("Agent 账号（英文字母、数字、点、横线或下划线）：");
+        print!("账号（英文字母、数字、点、横线或下划线）：");
         io::stdout().flush()?;
         let mut text = String::new();
         io::stdin().read_line(&mut text)?;
@@ -79,7 +79,7 @@ fn configure(reset: bool) -> Result<()> {
     };
     let hidden = HiddenInput::begin()?;
     let pass = Zeroizing::new(rpassword::prompt_password(
-        "Agent 密码（12–128 个字符，输入时不显示）：",
+        "密码（12–128 个字符，输入时不显示）：",
     )?);
     let confirm = Zeroizing::new(rpassword::prompt_password("再次输入密码：")?);
     drop(hidden);
@@ -116,16 +116,16 @@ fn configure(reset: bool) -> Result<()> {
     let _ = fs::remove_file(&tmp);
     result?;
     if reset {
-        println!("密码已更新。重启 Agent 后新密码生效，已有连接会断开。")
+        println!("密码已更新。重启服务后新密码生效，已有连接会断开。")
     } else {
-        println!("Agent 账号已创建。")
+        println!("账号已创建。")
     }
     Ok(())
 }
 async fn serve(addr: SocketAddr) -> Result<()> {
     let account = Arc::new(load(&path()?)?);
     let listener = TcpListener::bind(addr).await?;
-    println!("Agent listening on {}", listener.local_addr()?);
+    println!("omw-server listening on {}", listener.local_addr()?);
     let slots = Arc::new(Semaphore::new(32));
     loop {
         let permit = slots.clone().acquire_owned().await?;
@@ -153,9 +153,9 @@ async fn main() -> Result<()> {
         ["serve", addr] => serve(addr.parse()?).await,
         ["serve"] => serve("127.0.0.1:18746".parse()?).await,
         ["--version"] => {
-            println!("omw-agent {}", env!("CARGO_PKG_VERSION"));
+            println!("omw-server {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        _ => Err("用法：omw-agent init | reset-password | serve [IP:端口] | --version".into()),
+        _ => Err("用法：omw-server init | reset-password | serve [IP:端口] | --version".into()),
     }
 }
