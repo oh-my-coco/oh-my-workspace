@@ -88,16 +88,18 @@ function later() {
 onMounted(() => manager.check())
 </script>
 <template>
-  <div class="px-4">
-    <div class="flex items-center gap-1 text-xs text-muted-foreground">
+  <div class="px-3">
+    <div class="flex items-center gap-1 text-xs text-base-content/60">
       <span v-if="version" class="mr-auto">v{{ version }}</span>
       <Button
         v-if="phase === 'error'"
         variant="ghost"
         size="sm"
+        class="h-11 text-xs"
         @click="invoke('open_release').catch(() => notify(t('browser'), true))"
-        ><Download />{{ t('download') }}</Button
       >
+        <Download class="size-4" />{{ t('download') }}
+      </Button>
       <Button
         variant="ghost"
         size="sm"
@@ -106,19 +108,17 @@ onMounted(() => manager.check())
         :title="phase === 'current' ? t('update') : text"
         @click="phase === 'ready' ? (open = true) : manager.check()"
       >
-        <Spinner
-          v-if="['checking', 'installing'].includes(phase)"
-        /><ArrowUpCircle v-else-if="phase === 'ready'" /><RefreshCw v-else />{{
-          text
-        }}</Button
-      >
+        <Spinner v-if="['checking', 'installing'].includes(phase)" />
+        <ArrowUpCircle v-else-if="phase === 'ready'" class="size-4" />
+        <RefreshCw v-else class="size-4" />{{ text }}
+      </Button>
     </div>
     <progress
       v-if="progress"
-      :value="percent ?? undefined"
+      :value="percent ?? 0"
       max="100"
-      class="block h-1 w-full accent-primary"
-      :aria-label="progress"
+      class="progress progress-primary h-1 w-full"
+      :aria-label="t('update')"
     />
     <Prompt
       v-if="open"

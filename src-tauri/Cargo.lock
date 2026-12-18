@@ -2635,7 +2635,7 @@ dependencies = [
 
 [[package]]
 name = "oh-my-workspace"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "omw-link",
  "security-framework",
@@ -2648,7 +2648,7 @@ dependencies = [
 
 [[package]]
 name = "omw-link"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "hex",
  "if-addrs",

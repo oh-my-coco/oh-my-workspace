@@ -17,13 +17,34 @@ const profile = {
 const buttons = () => [...document.querySelectorAll('button')]
 const btn = (s) =>
   buttons().find(
-    (b) => b.textContent.trim() === s || b.getAttribute('aria-label') === s,
+    (b) =>
+      b.textContent.replace(/\s+/g, ' ').trim() === s ||
+      b.getAttribute('aria-label') === s,
   )
+async function press(node) {
+  node.click()
+  await flushPromises()
+  await flushPromises()
+}
 async function click(s) {
   const b = btn(s)
   expect(b, s).toBeTruthy()
-  b.click()
-  await flushPromises()
+  await press(b)
+}
+async function openServer(name = profile.name) {
+  const card = buttons().find(
+    (b) =>
+      b.getAttribute('aria-haspopup') === 'dialog' &&
+      b.textContent.includes(name),
+  )
+  expect(card, 'server card ' + name).toBeTruthy()
+  await press(card)
+}
+async function enter(selector, value) {
+  const e = document.querySelector(selector)
+  expect(e, selector).toBeTruthy()
+  e.value = value
+  e.dispatchEvent(new Event('input', { bubbles: true }))
   await flushPromises()
 }
 async function boot(list = [], api = () => null) {
@@ -70,8 +91,21 @@ test('首次进入直接添加，取消不写配置', async () => {
   await click(zh.cancel)
   expect(localStorage.getItem(key)).toBe('[]')
 })
+test('点击服务器卡片弹出详情对话框，不在列表中展开线路', async () => {
+  await boot([profile])
+  expect(document.querySelector('[role=dialog]')).toBeFalsy()
+  expect(document.body.textContent).not.toContain(route.host)
+  await openServer()
+  const dialog = document.querySelector('[role=dialog]')
+  expect(dialog).toBeTruthy()
+  expect(dialog.textContent).toContain(zh.details)
+  expect(dialog.textContent).toContain(route.host)
+  await click(zh.close)
+  expect(document.querySelector('[role=dialog]')).toBeFalsy()
+})
 test('删除先确认，取消不访问钥匙串，确认后移除', async () => {
   const api = await boot([profile])
+  await openServer()
   await click(zh.remove)
   expect(document.querySelector('[role=alertdialog]').textContent).toContain(
     zh.question,
@@ -82,6 +116,7 @@ test('删除先确认，取消不访问钥匙串，确认后移除', async () =>
   await click(zh.confirm)
   expect(api).toHaveBeenCalledWith('forget', { endpoint: profile })
   expect(localStorage.getItem(key)).toBe('[]')
+  expect(document.querySelector('[role=dialog]')).toBeFalsy()
 })
 test('更新就绪稍后不安装，重新打开确认才安装', async () => {
   const api = await boot([], (c) => (c === 'prepare_update' ? '0.2.0' : null))
@@ -111,6 +146,7 @@ test('已保存服务器从钥匙串连接、单测、切换、恢复自动、�
       return { ...snapshot, current: args.route || route, manual: !!args.route }
     return null
   })
+  await openServer()
   await click(zh.connect)
   expect(api).toHaveBeenCalledWith('connect', {
     endpoint: item,
@@ -142,17 +178,15 @@ test('编辑失败不关表单；重试后只保存规范化配置，不含密�
       }
     }
   })
+  await openServer()
   await click(zh.edit)
-  const input = document.querySelector('#password')
-  input.value = 'test-only'
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  await flushPromises()
+  await enter('#password', 'test-only')
   await click(zh.submit)
   expect(document.querySelector('[role=alertdialog]').textContent).toContain(
     'auth',
   )
   await click(zh.ok)
-  expect(input.value).toBe('test-only')
+  expect(document.querySelector('#password').value).toBe('test-only')
   fail = false
   await click(zh.submit)
   expect(api).toHaveBeenCalledWith('connect', {
@@ -161,6 +195,7 @@ test('编辑失败不关表单；重试后只保存规范化配置，不含密�
     target: null,
   })
   expect(localStorage.getItem(key)).not.toContain('test-only')
+  await openServer()
   expect(btn(zh.disconnect)).toBeTruthy()
 })
 test('正在编辑时更新就绪不抢焦点，取消后可手动打开', async () => {
@@ -184,18 +219,18 @@ test('正在编辑时更新就绪不抢焦点，取消后可手动打开', async
 
 test('打开新建窗口并取消后不保留上一个表单密码', async () => {
   await boot([profile])
-  const input = document.querySelector('#loginPass')
-  input.value = 'transient'
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  await flushPromises()
+  await openServer()
+  await enter('#loginPass', 'transient')
+  await click(zh.close)
   await click(zh.add)
   await click(zh.cancel)
+  await openServer()
   expect(document.querySelector('#loginPass').value).toBe('')
 })
 test.each([false, true])(
   '新建自动保存密码，自动连接独立选择：%s',
   async (auto) => {
-    const api = await boot([], (cmd, a) => {
+    const api = await boot([], (cmd) => {
       if (cmd === 'test_connection') return [{ route, ms: 2 }]
       if (cmd === 'connect')
         return {
@@ -206,23 +241,18 @@ test.each([false, true])(
         }
     })
     await click(zh.add)
-    for (const [selector, value] of [
-      ['#name', 'Studio'],
-      ['#username', 'dev'],
-      ['#password', 'transient'],
-      ['[aria-label="IP 地址或域名"]', route.host],
-    ]) {
-      const e = document.querySelector(selector)
-      e.value = value
-      e.dispatchEvent(new Event('input', { bubbles: true }))
-    }
-    await flushPromises()
-    expect(document.querySelector('#auto').disabled).toBe(false)
+    await enter('#name', 'Studio')
+    await enter('#username', 'dev')
+    await enter('#password', 'transient')
+    await enter('[aria-label="IP 地址或域名"]', route.host)
+    const toggle = document.querySelector('#auto')
+    expect(toggle.disabled).toBe(false)
     expect(document.querySelector('[aria-label="记住密码"]')).toBeFalsy()
-    expect(document.querySelector('#auto').getAttribute('aria-checked')).toBe(
-      'false',
-    )
-    if (auto) await click(zh.auto)
+    expect(toggle.checked).toBe(false)
+    if (auto) {
+      toggle.click()
+      await flushPromises()
+    }
     await click(zh.test)
     expect(api.mock.calls.some(([c]) => c === 'test_connection')).toBe(true)
     expect(localStorage.getItem(key)).toBe('[]')
@@ -263,6 +293,8 @@ test('服务器分组直接展示登录账号且不回填密码', async () => {
   expect(section.textContent).toContain('账号')
   expect(section.textContent).toContain(profile.username)
   expect(section.textContent).not.toContain('Agent')
+  expect(document.querySelector('#loginPass')).toBeFalsy()
+  await openServer()
   expect(document.querySelector('#loginPass').value).toBe('')
 })
 
@@ -275,11 +307,10 @@ test('旧档案未保存密码：验证失败不改记录，再次连接成功�
       return { state: 'connected', identity: old.pin, current: route, ms: 1 }
     }
   })
+  await openServer()
   const input = document.querySelector('#loginPass')
   expect(input.placeholder).toBe(zh.enter)
-  input.value = 'test-only'
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  await flushPromises()
+  await enter('#loginPass', 'test-only')
   await click(zh.connect)
   expect(JSON.parse(localStorage.getItem(key))[0].remember).toBe(false)
   await click(zh.ok)

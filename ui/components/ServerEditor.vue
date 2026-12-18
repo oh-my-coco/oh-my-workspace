@@ -1,15 +1,10 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useForm } from 'vee-validate'
 import { Plus } from '@lucide/vue'
 import {
   Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
   Field,
-  FieldGroup,
   FieldLabel,
   Button,
   Input,
@@ -24,10 +19,7 @@ const props = defineProps({ m: Object, item: Object })
 const emit = defineEmits(['close', 'saved'])
 const { t } = useI18n(),
   m = props.m
-const { defineField } = useForm({
-  initialValues: { server: draftFor(props.item) },
-})
-const [draft] = defineField('server')
+const draft = ref(draftFor(props.item))
 const reports = ref([]),
   removing = ref(null)
 const previous = computed(() =>
@@ -83,134 +75,137 @@ async function submit(test = false, row) {
 }
 </script>
 <template>
-  <Dialog :open="true" @update:open="(v) => !v && !m.busy && emit('close')">
-    <DialogContent
-      class="flex max-h-[94vh] max-w-[min(24rem,calc(100%-1.5rem))] flex-col gap-0 p-0"
-      :show-close-button="false"
-      @interact-outside.prevent
-    >
-      <DialogTitle class="px-4 pb-3 pt-4">{{
-        t(item ? 'edit' : 'add')
-      }}</DialogTitle>
-      <DialogDescription class="sr-only"
-        >{{ t('account') }} · {{ t('routes') }}</DialogDescription
-      >
-      <form
-        class="flex min-h-0 flex-col"
-        autocomplete="off"
-        novalidate
-        @submit.prevent="submit()"
-      >
-        <div class="min-h-0 overflow-y-auto px-4 py-1">
-          <fieldset class="min-w-0" :disabled="!!m.busy">
-            <FieldGroup class="gap-4">
-              <Field class="gap-1.5"
-                ><FieldLabel for="name">{{ t('name') }}</FieldLabel
-                ><Input
-                  id="name"
-                  v-model="draft.name"
-                  maxlength="40"
-                  :placeholder="t('example')"
-                  class="h-11"
-              /></Field>
-              <div class="flex flex-col gap-2">
-                <div class="flex items-center justify-between">
-                  <strong class="text-sm">{{ t('routes') }}</strong><Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    class="h-11"
-                    :disabled="draft.routes.length >= 8"
-                    @click="add"
-                    ><Plus />{{ t('addRoute') }}</Button
-                  >
-                </div>
-                <RouteFields
-                  v-for="(row, i) in draft.routes"
-                  :key="row.key"
-                  v-model="draft.routes[i]"
-                  :busy="!!m.busy"
-                  :index="i"
-                  :count="draft.routes.length"
-                  :show-name="showNames"
-                  :report="
-                    reports.find((p) =>
-                      same(p.route, {
-                        host: row.host.trim().toLowerCase(),
-                        port: row.port,
-                      }),
-                    )
-                  "
-                  @drag="(end) => (dragIndex = end ? null : i)"
-                  @drop-at="move(dragIndex, i)"
-                  @move="move(i, $event)"
-                  @remove="removing = i"
-                  @check="submit(true, row)"
-                />
-              </div>
-              <Field class="gap-1.5"
-                ><FieldLabel for="username">{{ t('account') }}</FieldLabel
-                ><Input
-                  id="username"
-                  v-model="draft.username"
-                  maxlength="64"
-                  autocapitalize="none"
-                  :spellcheck="false"
-                  :placeholder="t('username')"
-                  class="h-11"
-              /></Field>
-              <Field class="gap-1.5"
-                ><FieldLabel for="password">{{ t('password') }}</FieldLabel
-                ><Input
-                  id="password"
-                  v-model="draft.password"
-                  type="password"
-                  autocomplete="off"
-                  :placeholder="t(reuse ? 'reuse' : 'enter')"
-                  class="h-11"
-              /></Field>
-              <div class="pb-3">
-                <Field orientation="horizontal" class="min-h-11">
-                  <FieldLabel for="auto" class="min-h-11 flex-1">{{ t('auto') }}</FieldLabel>
-                  <Switch id="auto" v-model="draft.auto" :aria-label="t('auto')" :disabled="!!m.busy" />
-                </Field>
-                <p v-if="draft.auto && previous" class="text-xs text-muted-foreground">{{ t('only', { name: previous.name }) }}</p>
-              </div>
-            </FieldGroup>
-          </fieldset>
-        </div>
-        <div class="flex justify-end gap-2 border-t p-3">
-          <Button
-            variant="ghost"
-            type="button"
-            :disabled="!!m.busy"
-            class="h-11 px-3"
-            @click="emit('close')"
-            >{{ t('cancel') }}</Button
-          >
-          <Button
-            type="button"
-            variant="secondary"
-            class="h-11 px-3"
-            :disabled="!!m.busy"
-            @click="submit(true)"
-            ><Spinner v-if="m.busy === 'testing'" />{{ t('test') }}</Button
-          >
-          <Button type="submit" class="h-11 px-3" :disabled="!!m.busy"
-            ><Spinner v-if="m.busy && m.busy !== 'testing'" />{{
-              t(m.active ? 'save' : 'submit')
-            }}</Button
-          >
-        </div>
-      </form>
-    </DialogContent></Dialog
+  <Dialog
+    :title="t(item ? 'edit' : 'add')"
+    :description="t('account') + ' · ' + t('routes')"
+    :close-label="t('close')"
+    :locked="!!m.busy"
+    @close="emit('close')"
   >
+    <form
+      class="flex min-h-0 flex-1 flex-col"
+      autocomplete="off"
+      novalidate
+      @submit.prevent="submit()"
+    >
+      <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-3">
+        <fieldset class="flex min-w-0 flex-col gap-4" :disabled="!!m.busy">
+          <Field>
+            <FieldLabel for="name">{{ t('name') }}</FieldLabel>
+            <Input
+              id="name"
+              v-model="draft.name"
+              maxlength="40"
+              :placeholder="t('example')"
+            />
+          </Field>
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold">{{ t('routes') }}</h3>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="h-11"
+                :disabled="draft.routes.length >= 8"
+                @click="add"
+              >
+                <Plus class="size-4" />{{ t('addRoute') }}
+              </Button>
+            </div>
+            <RouteFields
+              v-for="(row, i) in draft.routes"
+              :key="row.key"
+              v-model="draft.routes[i]"
+              :busy="!!m.busy"
+              :index="i"
+              :count="draft.routes.length"
+              :show-name="showNames"
+              :report="
+                reports.find((p) =>
+                  same(p.route, {
+                    host: row.host.trim().toLowerCase(),
+                    port: row.port,
+                  }),
+                )
+              "
+              @drag="(end) => (dragIndex = end ? null : i)"
+              @drop-at="move(dragIndex, i)"
+              @move="move(i, $event)"
+              @remove="removing = i"
+              @check="submit(true, row)"
+            />
+          </div>
+          <Field>
+            <FieldLabel for="username">{{ t('account') }}</FieldLabel>
+            <Input
+              id="username"
+              v-model="draft.username"
+              maxlength="64"
+              autocapitalize="none"
+              :spellcheck="false"
+              :placeholder="t('username')"
+            />
+          </Field>
+          <Field>
+            <FieldLabel for="password">{{ t('password') }}</FieldLabel>
+            <Input
+              id="password"
+              v-model="draft.password"
+              type="password"
+              autocomplete="off"
+              :placeholder="t(reuse ? 'reuse' : 'enter')"
+            />
+          </Field>
+          <div class="pb-1">
+            <Field orientation="horizontal">
+              <FieldLabel for="auto" class="flex min-h-11 flex-1 items-center">{{ t('auto') }}</FieldLabel>
+              <Switch
+                id="auto"
+                v-model="draft.auto"
+                :aria-label="t('auto')"
+                :disabled="!!m.busy"
+              />
+            </Field>
+            <p v-if="draft.auto && previous" class="mt-1 text-xs text-base-content/60">
+              {{ t('only', { name: previous.name }) }}
+            </p>
+          </div>
+        </fieldset>
+      </div>
+      <footer class="flex justify-end gap-2 border-t border-base-300 p-3">
+        <Button
+          variant="ghost"
+          :disabled="!!m.busy"
+          class="h-11 px-3"
+          @click="emit('close')"
+        >
+          {{ t('cancel') }}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          class="h-11 px-3"
+          :disabled="!!m.busy"
+          @click="submit(true)"
+        >
+          <Spinner v-if="m.busy === 'testing'" />{{ t('test') }}
+        </Button>
+        <Button type="submit" class="h-11 px-3" :disabled="!!m.busy">
+          <Spinner v-if="m.busy && m.busy !== 'testing'" />{{
+            t(m.active ? 'save' : 'submit')
+          }}
+        </Button>
+      </footer>
+    </form>
+  </Dialog>
   <Prompt
     v-if="removing !== null"
     :title="t('question')"
     :detail="draft.routes[removing].name || t('removeRoute')"
     :action="t('confirm')"
     :cancel="t('cancel')"
+    destructive
     @confirm="
       () => {
         draft.routes.splice(removing, 1)

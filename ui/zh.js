@@ -12,6 +12,7 @@ export const zh = {
   name: '服务器名称',
   example: '我的服务器',
   account: '账号',
+  noAccount: '未填写账号',
   username: '请输入账号',
   password: '密码',
   enter: '请输入密码',
