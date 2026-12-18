@@ -9,6 +9,9 @@ test('the packaged page has the controls and the native commands it uses', () =>
   const rust = read('src-tauri/src/main.rs');
   const config = JSON.parse(read('src-tauri/tauri.conf.json'));
   assert.equal(config.plugins?.updater?.requireSignedVersion,true);
+  // generate_context! references serde_json directly for non-empty plugin settings.
+  const dependencies = read('src-tauri/Cargo.toml').split('[dependencies]')[1].split(/\n\[/)[0];
+  assert.match(dependencies,/^serde_json\s*=/m);
   assert.match(page,/重启并更新/);
   assert.match(page, /type="password"/);
   assert.match(page, /src="app.js"/);
