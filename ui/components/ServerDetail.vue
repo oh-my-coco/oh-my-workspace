@@ -1,14 +1,11 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import {
-  KeyRound,
   Unplug,
   Plug,
-  Route,
   Trash2,
   Pencil,
   Activity,
-  WifiOff,
   Check,
   RotateCcw,
 } from '@lucide/vue'
@@ -55,14 +52,17 @@ const tone = computed(() => {
 })
 const report = (r) => data.value.reports?.find((p) => same(p.route, r))
 function result(r) {
+  if (same(r, data.value.current)) return ''
   const p = report(r)
-  return same(r, data.value.current)
-    ? view.value.latency
-    : p
-      ? p.error
-        ? t('unreachable')
-        : display({ state: 'connected', ms: p.ms }).latency
-      : t('unknown')
+  return p
+    ? p.error
+      ? t('unreachable')
+      : display({ state: 'connected', ms: p.ms }).latency
+    : t('unknown')
+}
+function routeTone(r) {
+  const p = report(r)
+  return p ? (p.error ? 'status-error' : 'status-success') : 'status-neutral'
 }
 async function scan(r) {
   if (!m.active && !props.item.remember && !password.value)
@@ -92,117 +92,152 @@ async function action() {
     :close-label="t('close')"
     @close="emit('close')"
   >
-    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <span class="flex items-center gap-1 font-semibold">
-          <span class="status status-sm" :class="tone" aria-hidden="true"></span>
-          {{ label }}
-        </span>
-        <span v-if="view.active" class="tabular-nums text-base-content/70">
-          {{ view.latency }}
-        </span>
-        <span
-          v-if="item.remember"
-          class="ml-auto flex items-center gap-1 text-xs text-base-content/70"
-        >
-          <KeyRound class="size-4" />{{ t('authorized') }}
-        </span>
-      </div>
-      <div class="flex items-baseline gap-3 pt-3 text-sm">
-        <span class="shrink-0 font-semibold">{{ t('account') }}</span>
-        <span class="min-w-0 select-text break-all text-base-content/80">
-          {{ item.username || t('noAccount') }}
-        </span>
-      </div>
-
-      <div
-        class="mt-3 flex items-center justify-between gap-2 border-t border-base-300 pt-3"
-      >
-        <div class="flex min-w-0 items-center gap-2 text-sm font-bold">
-          <Route class="size-4" />{{ t('routes')
-          }}<span class="truncate text-xs font-normal text-base-content/60">
-            {{ t(data.manual ? 'manual' : 'priority') }}
-          </span>
-        </div>
-        <Button
-          v-if="data.manual"
-          :disabled="!!m.busy"
-          size="sm"
-          variant="ghost"
-          class="h-11"
-          @click="m.change(null)"
-        >
-          <RotateCcw class="size-4" />{{ t('restore') }}
-        </Button>
-        <Button
-          v-else-if="item.username"
-          :disabled="!!m.busy"
-          size="sm"
-          variant="ghost"
-          class="h-11"
-          @click="scan()"
-        >
-          {{ t('all') }}
-        </Button>
-      </div>
-      <div class="mt-2 flex flex-col gap-2">
+    <form
+      class="flex min-h-0 flex-1 flex-col"
+      autocomplete="off"
+      @submit.prevent="action"
+    >
+      <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
         <div
-          v-for="r in item.routes"
-          :key="address(r)"
-          class="flex min-w-0 items-center gap-1 rounded-field border border-base-content/10 bg-base-300/30 p-2"
+          class="stats stats-horizontal w-full overflow-hidden rounded-box border border-base-content/10 bg-base-200"
         >
-          <div class="flex min-w-0 flex-1 flex-col gap-1">
-            <div class="flex min-w-0 items-center gap-1 text-sm">
-              <span class="truncate font-medium" :title="r.name">{{ r.name }}</span>
-              <Badge v-if="same(r, data.current)" tone="primary">
-                <Check class="size-3" />{{ t('current') }}
-              </Badge>
-            </div>
+          <div class="stat gap-1 px-3 py-3">
+            <span class="stat-title text-xs text-base-content/65">{{
+              t('status')
+            }}</span>
             <span
-              class="select-text truncate text-xs text-base-content/60"
-              :title="address(r)"
+              class="stat-value flex min-w-0 items-center gap-2 text-lg font-bold leading-tight"
             >
-              {{ address(r) }}
+              <span
+                class="status status-sm shrink-0"
+                :class="tone"
+                aria-hidden="true"
+              ></span>
+              <span class="truncate">{{ label }}</span>
             </span>
           </div>
-          <span
-            class="flex shrink-0 items-center gap-1 text-xs tabular-nums text-base-content/75"
-          >
-            <WifiOff
-              v-if="report(r)?.error && !same(r, data.current)"
-              class="size-4 text-error"
-            />{{ result(r) }}
-          </span>
-          <Button
-            v-if="item.username"
-            variant="ghost"
-            size="icon"
-            class="size-11 shrink-0"
-            :disabled="!!m.busy"
-            :aria-label="t('check') + ' ' + r.name"
-            :title="t('check')"
-            @click="scan(r)"
-          >
-            <Activity class="size-4" />
-          </Button>
-          <Button
-            v-if="view.active && !same(r, data.current)"
-            size="sm"
-            variant="secondary"
-            class="h-11 shrink-0"
-            :disabled="!!m.busy"
-            @click="m.change(r)"
-          >
-            {{ t('switchTo') }}
-          </Button>
+          <div class="stat gap-1 px-3 py-3">
+            <span class="stat-title text-xs text-base-content/65">{{
+              t('latency')
+            }}</span>
+            <span
+              class="stat-value text-lg font-bold leading-tight tabular-nums"
+              >{{ view.active ? view.latency : '—' }}</span
+            >
+          </div>
         </div>
-      </div>
 
-      <form
-        class="mt-3 flex flex-col gap-3 border-t border-base-300 pt-3"
-        autocomplete="off"
-        @submit.prevent="action"
-      >
+        <div class="flex min-w-0 items-baseline gap-2 text-sm">
+          <span class="shrink-0 text-xs text-base-content/65">{{
+            t('account')
+          }}</span>
+          <span
+            class="min-w-0 select-text break-all font-medium leading-snug"
+            >{{ item.username || t('noAccount') }}</span
+          >
+        </div>
+
+        <section class="flex flex-col gap-2" :aria-label="t('routes')">
+          <div class="flex min-h-11 items-center justify-between gap-2">
+            <h3 class="flex min-w-0 items-baseline gap-2 text-sm font-bold">
+              {{ t('routes')
+              }}<span
+                class="truncate text-xs font-normal text-base-content/65"
+                >{{ t(data.manual ? 'manual' : 'priority') }}</span
+              >
+            </h3>
+            <Button
+              v-if="data.manual"
+              :disabled="!!m.busy"
+              size="sm"
+              variant="soft"
+              class="h-11 shrink-0 gap-1 px-2 text-xs"
+              @click="m.change(null)"
+            >
+              <RotateCcw class="size-3.5" />{{ t('restore') }}
+            </Button>
+            <Button
+              v-else-if="item.username"
+              :disabled="!!m.busy"
+              size="sm"
+              variant="soft"
+              class="h-11 shrink-0 px-2 text-xs"
+              @click="scan()"
+            >
+              {{ t('all') }}
+            </Button>
+          </div>
+          <ul
+            class="list w-full gap-0 rounded-box border border-base-content/10 bg-base-200 p-0"
+          >
+            <li
+              v-for="(r, index) in item.routes"
+              :key="address(r)"
+              class="list-row p-0"
+            >
+              <div
+                class="col-span-full flex min-w-0 items-center gap-2 px-3 py-3"
+              >
+                <span
+                  class="badge badge-sm badge-ghost shrink-0 font-mono font-normal tabular-nums text-base-content/65"
+                  >{{ index + 1 }}</span
+                >
+                <div class="flex min-w-0 flex-1 flex-col gap-1">
+                  <div class="flex min-w-0 items-center gap-1.5">
+                    <span class="truncate text-sm font-semibold" :title="r.name">{{
+                      r.name
+                    }}</span>
+                    <Badge v-if="same(r, data.current)" tone="primary">
+                      <Check class="size-3" />{{ t('current') }}
+                    </Badge>
+                    <span
+                      v-if="result(r)"
+                      class="ml-auto flex shrink-0 items-center gap-1 text-xs tabular-nums text-base-content/70"
+                    >
+                      <span
+                        v-if="report(r)"
+                        class="status status-xs"
+                        :class="routeTone(r)"
+                        aria-hidden="true"
+                      ></span
+                      >{{ result(r) }}
+                    </span>
+                  </div>
+                  <span
+                    class="select-text truncate font-mono text-xs text-base-content/65"
+                    :title="address(r)"
+                    >{{ address(r) }}</span
+                  >
+                </div>
+                <div class="flex shrink-0 items-center gap-1">
+                  <Button
+                    v-if="view.active && !same(r, data.current)"
+                    variant="soft"
+                    size="sm"
+                    class="h-11 min-w-11 shrink-0 px-2 text-xs"
+                    :disabled="!!m.busy"
+                    @click="m.change(r)"
+                  >
+                    {{ t('switchTo') }}
+                  </Button>
+                  <Button
+                    v-if="item.username"
+                    variant="ghost"
+                    size="icon"
+                    class="size-11 shrink-0 text-base-content/65 hover:text-base-content"
+                    :disabled="!!m.busy"
+                    :aria-label="t('check') + ' ' + r.name"
+                    :title="t('check')"
+                    @click="scan(r)"
+                  >
+                    <Activity class="size-4" />
+                  </Button>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </section>
+
         <Field v-if="!view.active && item.username">
           <FieldLabel for="loginPass">{{ t('password') }}</FieldLabel>
           <Input
@@ -214,52 +249,50 @@ async function action() {
             autocomplete="off"
           />
         </Field>
-        <div class="flex items-center gap-2">
-          <Button
-            type="submit"
-            :disabled="!!m.busy"
-            :variant="view.active ? 'secondary' : 'default'"
-            class="h-11 min-w-0 flex-1"
-          >
-            <Spinner v-if="m.busy" />
-            <Unplug v-else-if="view.active" class="size-4" />
-            <Plug v-else class="size-4" />
-            <span class="truncate">
-              {{
-                m.busy
-                  ? t(m.busy)
-                  : item.username
-                    ? view.action
-                    : t('accountNeeded')
-              }}
-            </span>
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            class="size-11 shrink-0"
-            :title="t('edit')"
-            :aria-label="t('edit')"
-            :disabled="!!m.busy"
-            @click="emit('edit', item)"
-          >
-            <Pencil class="size-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            class="size-11 shrink-0"
-            :title="t('remove')"
-            :aria-label="t('remove')"
-            :disabled="!!m.busy || m.active"
-            @click="emit('remove')"
-          >
-            <Trash2 class="size-4" />
-          </Button>
-        </div>
-      </form>
-    </div>
+      </div>
+
+      <div
+        class="flex items-center gap-2 border-t border-base-content/10 p-3"
+      >
+        <Button
+          type="submit"
+          :disabled="!!m.busy"
+          variant="primary"
+          class="h-11 min-w-0 flex-1"
+          :aria-busy="m.busy ? 'true' : undefined"
+        >
+          <Spinner v-if="m.busy" />
+          <Unplug v-else-if="view.active" class="size-4" />
+          <Plug v-else class="size-4" />
+          <span class="truncate">{{
+            item.username ? view.action : t('accountNeeded')
+          }}</span>
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          class="size-11 shrink-0"
+          :title="t('edit')"
+          :aria-label="t('edit')"
+          :disabled="!!m.busy"
+          @click="emit('edit', item)"
+        >
+          <Pencil class="size-4" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          class="size-11 shrink-0 text-error/90"
+          :title="m.active ? t('wait') : t('remove')"
+          :aria-label="t('remove')"
+          :disabled="!!m.busy"
+          @click="m.active ? notify(t('wait'), true) : emit('remove')"
+        >
+          <Trash2 class="size-4" />
+        </Button>
+      </div>
+    </form>
   </Dialog>
 </template>

@@ -28,7 +28,7 @@ onMounted(() => {
   if (!dialog) return
   if (typeof dialog.showModal === 'function') {
     dialog.showModal()
-    box.value?.focus()
+    box.value?.focus({ preventScroll: true })
   } else dialog.setAttribute('open', '')
 })
 onBeforeUnmount(() => {
@@ -48,7 +48,7 @@ onBeforeUnmount(() => {
     <div
       ref="box"
       tabindex="-1"
-      class="modal-box flex max-h-[92vh] w-11/12 max-w-sm flex-col overflow-hidden border border-base-content/10 bg-base-200 p-0 outline-none"
+      class="modal-box flex max-h-[90vh] w-[calc(100%-2rem)] max-w-sm flex-col overflow-hidden p-0 shadow-2xl outline-hidden"
     >
       <header class="flex items-start justify-between gap-2 px-4 pb-2 pt-4">
         <div class="min-w-0">
@@ -59,7 +59,7 @@ onBeforeUnmount(() => {
           v-if="dismissible"
           variant="ghost"
           size="icon"
-          class="-mr-2 -mt-2 size-11 shrink-0"
+          class="-mr-1 -mt-1 size-11 shrink-0 text-base-content/80"
           :aria-label="closeLabel"
           :title="closeLabel"
           :disabled="locked"

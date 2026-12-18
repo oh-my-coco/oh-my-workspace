@@ -4,13 +4,10 @@ defineProps({
 })
 </script>
 <template>
-  <div
-    :class="
-      orientation === 'horizontal'
-        ? 'flex min-h-11 items-center justify-between gap-3'
-        : 'flex flex-col gap-1'
-    "
+  <fieldset
+    class="fieldset min-w-0 gap-2 p-0"
+    :class="orientation === 'horizontal' ? 'flex items-center justify-between' : ''"
   >
     <slot />
-  </div>
+  </fieldset>
 </template>

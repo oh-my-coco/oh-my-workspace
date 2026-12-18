@@ -1,18 +1,21 @@
 <script setup>
 import { computed } from 'vue'
 const props = defineProps({
-  variant: { type: String, default: 'default' },
+  variant: { type: String, default: 'ghost' },
   size: { type: String, default: 'md' },
   type: { type: String, default: 'button' },
 })
+const variants = {
+  primary: 'btn-primary',
+  soft: 'btn-soft',
+  ghost: 'btn-ghost',
+  neutral: 'btn-neutral',
+  outline: 'btn-outline',
+  error: 'btn-error',
+}
 const classes = computed(() => [
+  variants[props.variant] || '',
   {
-    'btn-primary': props.variant === 'default',
-    'btn-soft': props.variant === 'secondary',
-    'btn-ghost': props.variant === 'ghost',
-    'btn-error': props.variant === 'error',
-    'btn-outline': props.variant === 'outline',
-    'btn-neutral': props.variant === 'neutral',
     'btn-sm': props.size === 'sm',
     'btn-lg': props.size === 'lg',
     'btn-square': props.size === 'icon',

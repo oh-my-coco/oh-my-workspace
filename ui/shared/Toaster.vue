@@ -29,7 +29,7 @@ watch(notice, async (value) => {
       v-if="notice"
       :key="notice.key"
       :role="notice.failed ? 'alert' : 'status'"
-      class="alert pointer-events-auto cursor-pointer items-start py-3 text-sm shadow-lg"
+      class="alert alert-soft pointer-events-auto cursor-pointer items-start py-3 text-sm shadow-lg"
       :class="notice.failed ? 'alert-error' : 'alert-success'"
       @click="dismiss(notice.key)"
     >

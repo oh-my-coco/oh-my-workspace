@@ -27,6 +27,11 @@ const text = computed(
       }[phase.value] || 'update',
     ),
 )
+const label = computed(() =>
+  phase.value === 'current' && props.version
+    ? 'v' + props.version
+    : text.value,
+)
 const manager = updater(
   async (cmd, args) => {
     if (cmd === 'install_update') {
@@ -88,42 +93,53 @@ function later() {
 onMounted(() => manager.check())
 </script>
 <template>
-  <div class="px-3">
-    <div class="flex items-center gap-1 text-xs text-base-content/60">
-      <span v-if="version" class="mr-auto">v{{ version }}</span>
-      <Button
-        v-if="phase === 'error'"
-        variant="ghost"
-        size="sm"
-        class="h-11 text-xs"
-        @click="invoke('open_release').catch(() => notify(t('browser'), true))"
-      >
-        <Download class="size-4" />{{ t('download') }}
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        class="h-11 text-xs"
-        :disabled="blocked || ['checking', 'installing'].includes(phase)"
-        :title="phase === 'current' ? t('update') : text"
-        @click="phase === 'ready' ? (open = true) : manager.check()"
-      >
-        <Spinner v-if="['checking', 'installing'].includes(phase)" />
-        <ArrowUpCircle v-else-if="phase === 'ready'" class="size-4" />
-        <RefreshCw v-else class="size-4" />{{ text }}
-      </Button>
-    </div>
+  <div class="flex items-center gap-1">
+    <Button
+      v-if="phase === 'error'"
+      variant="ghost"
+      size="icon"
+      class="size-11 shrink-0 text-base-content/60"
+      :aria-label="t('download')"
+      :title="t('download')"
+      @click="invoke('open_release').catch(() => notify(t('browser'), true))"
+    >
+      <Download class="size-4" />
+    </Button>
+    <Button
+      variant="ghost"
+      size="sm"
+      class="h-11 gap-1.5 px-2 text-xs font-medium"
+      :class="
+        phase === 'ready' ? 'text-base-content' : 'text-base-content/70'
+      "
+      :disabled="blocked || ['checking', 'installing'].includes(phase)"
+      :title="
+        phase === 'current'
+          ? t('update') + (version ? ' · v' + version : '')
+          : text
+      "
+      @click="phase === 'ready' ? (open = true) : manager.check()"
+    >
+      <Spinner v-if="['checking', 'installing'].includes(phase)" />
+      <ArrowUpCircle v-else-if="phase === 'ready'" class="size-4 text-primary" />
+      <RefreshCw v-else class="size-4" />
+      <span>{{ label }}</span>
+    </Button>
     <progress
       v-if="progress"
       :value="percent ?? 0"
       max="100"
-      class="progress progress-primary h-1 w-full"
+      class="progress progress-primary fixed inset-x-0 top-0 z-50 h-0.5"
       :aria-label="t('update')"
     />
     <Prompt
       v-if="open"
-      :title="t('updateReady') + ' · v' + panel.version"
+      :title="t('updateReady')"
       :detail="
+        t('version') +
+        ' v' +
+        panel.version +
+        '。' +
         t('verified') +
         (m.active ? t(m.selected.remember ? 'resume' : 'manualLogin') : '')
       "

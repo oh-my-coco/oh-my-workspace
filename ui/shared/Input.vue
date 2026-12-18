@@ -12,7 +12,7 @@ function input(event) {
   <input
     :type="type"
     :value="modelValue"
-    class="input h-11 w-full"
+    class="input h-11 w-full text-sm"
     @input="input"
   />
 </template>

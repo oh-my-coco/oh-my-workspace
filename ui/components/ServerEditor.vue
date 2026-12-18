@@ -77,7 +77,6 @@ async function submit(test = false, row) {
 <template>
   <Dialog
     :title="t(item ? 'edit' : 'add')"
-    :description="t('account') + ' · ' + t('routes')"
     :close-label="t('close')"
     :locked="!!m.busy"
     @close="emit('close')"
@@ -88,7 +87,7 @@ async function submit(test = false, row) {
       novalidate
       @submit.prevent="submit()"
     >
-      <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-3">
+      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
         <fieldset class="flex min-w-0 flex-col gap-4" :disabled="!!m.busy">
           <Field>
             <FieldLabel for="name">{{ t('name') }}</FieldLabel>
@@ -99,43 +98,45 @@ async function submit(test = false, row) {
               :placeholder="t('example')"
             />
           </Field>
-          <div class="flex flex-col gap-2">
-            <div class="flex items-center justify-between">
+          <section class="flex flex-col gap-2" :aria-label="t('routes')">
+            <div class="flex min-h-11 items-center justify-between gap-2">
               <h3 class="text-sm font-bold">{{ t('routes') }}</h3>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                class="h-11"
+                class="h-11 shrink-0 gap-1 px-2 text-xs"
                 :disabled="draft.routes.length >= 8"
                 @click="add"
               >
-                <Plus class="size-4" />{{ t('addRoute') }}
+                <Plus class="size-3.5" />{{ t('addRoute') }}
               </Button>
             </div>
-            <RouteFields
-              v-for="(row, i) in draft.routes"
-              :key="row.key"
-              v-model="draft.routes[i]"
-              :busy="!!m.busy"
-              :index="i"
-              :count="draft.routes.length"
-              :show-name="showNames"
-              :report="
-                reports.find((p) =>
-                  same(p.route, {
-                    host: row.host.trim().toLowerCase(),
-                    port: row.port,
-                  }),
-                )
-              "
-              @drag="(end) => (dragIndex = end ? null : i)"
-              @drop-at="move(dragIndex, i)"
-              @move="move(i, $event)"
-              @remove="removing = i"
-              @check="submit(true, row)"
-            />
-          </div>
+            <div class="flex flex-col gap-3">
+              <RouteFields
+                v-for="(row, i) in draft.routes"
+                :key="row.key"
+                v-model="draft.routes[i]"
+                :busy="!!m.busy"
+                :index="i"
+                :count="draft.routes.length"
+                :show-name="showNames"
+                :report="
+                  reports.find((p) =>
+                    same(p.route, {
+                      host: row.host.trim().toLowerCase(),
+                      port: row.port,
+                    }),
+                  )
+                "
+                @drag="(end) => (dragIndex = end ? null : i)"
+                @drop-at="move(dragIndex, i)"
+                @move="move(i, $event)"
+                @remove="removing = i"
+                @check="submit(true, row)"
+              />
+            </div>
+          </section>
           <Field>
             <FieldLabel for="username">{{ t('account') }}</FieldLabel>
             <Input
@@ -157,23 +158,33 @@ async function submit(test = false, row) {
               :placeholder="t(reuse ? 'reuse' : 'enter')"
             />
           </Field>
-          <div class="pb-1">
-            <Field orientation="horizontal">
-              <FieldLabel for="auto" class="flex min-h-11 flex-1 items-center">{{ t('auto') }}</FieldLabel>
+          <div class="flex flex-col gap-1">
+            <div class="flex min-h-11 items-center justify-between gap-3">
+              <label
+                for="auto"
+                class="text-[13px] font-semibold text-base-content/90"
+                >{{ t('auto') }}</label
+              >
               <Switch
                 id="auto"
                 v-model="draft.auto"
                 :aria-label="t('auto')"
                 :disabled="!!m.busy"
               />
-            </Field>
-            <p v-if="draft.auto && previous" class="mt-1 text-xs text-base-content/60">
-              {{ t('only', { name: previous.name }) }}
+            </div>
+            <p class="text-xs leading-relaxed text-base-content/55">
+              {{
+                draft.auto && previous
+                  ? t('only', { name: previous.name })
+                  : t('autoHint')
+              }}
             </p>
           </div>
         </fieldset>
       </div>
-      <footer class="flex justify-end gap-2 border-t border-base-300 p-3">
+      <footer
+        class="flex items-center justify-end gap-3 border-t border-base-content/10 px-4 py-3"
+      >
         <Button
           variant="ghost"
           :disabled="!!m.busy"
@@ -184,14 +195,21 @@ async function submit(test = false, row) {
         </Button>
         <Button
           type="button"
-          variant="secondary"
+          variant="soft"
           class="h-11 px-3"
           :disabled="!!m.busy"
+          aria-busy="m.busy === 'testing' ? 'true' : undefined"
           @click="submit(true)"
         >
           <Spinner v-if="m.busy === 'testing'" />{{ t('test') }}
         </Button>
-        <Button type="submit" class="h-11 px-3" :disabled="!!m.busy">
+        <Button
+          type="submit"
+          variant="primary"
+          class="h-11 px-3"
+          :disabled="!!m.busy"
+          aria-busy="m.busy && m.busy !== 'testing' ? 'true' : undefined"
+        >
           <Spinner v-if="m.busy && m.busy !== 'testing'" />{{
             t(m.active ? 'save' : 'submit')
           }}

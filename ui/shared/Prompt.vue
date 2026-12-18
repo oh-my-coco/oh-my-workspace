@@ -19,21 +19,21 @@ const emit = defineEmits(['close', 'confirm'])
     @close="emit('close')"
   >
     <div
-      class="max-h-[45vh] overflow-auto whitespace-pre-line break-words px-4 pb-2 text-sm text-base-content/80"
+      class="max-h-[50vh] overflow-auto whitespace-pre-line break-words px-4 pb-2 text-sm leading-relaxed text-base-content/75"
     >
       {{ detail }}
     </div>
-    <footer class="flex justify-end gap-2 p-4 pt-2">
-      <Button v-if="cancel" variant="ghost" class="h-11" @click="emit('close')">
+    <div class="modal-action m-0 flex justify-end gap-2 p-4 pt-2">
+      <Button v-if="cancel" variant="soft" class="h-11" @click="emit('close')">
         {{ cancel }}
       </Button>
       <Button
-        :variant="destructive ? 'error' : 'default'"
+        :variant="destructive ? 'error' : 'primary'"
         class="h-11"
         @click="emit('confirm')"
       >
         {{ action }}
       </Button>
-    </footer>
+    </div>
   </Dialog>
 </template>

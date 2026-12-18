@@ -31,12 +31,17 @@ function drag(e) {
   <div
     class="flex flex-col gap-2"
     :class="{
-      'ring-2 ring-primary': over,
-      'rounded-box border border-base-300 p-2': count > 1,
+      'rounded-box outline-2 outline-offset-2 outline-primary': over,
+      'rounded-box border border-base-content/10 p-3': count > 1,
     }"
     @dragover.prevent="over = true"
     @dragleave="over = false"
-    @drop.prevent="() => { over = false; emit('dropAt') }"
+    @drop.prevent="
+      () => {
+        over = false
+        emit('dropAt')
+      }
+    "
   >
     <div v-if="count > 1" class="flex items-center gap-1">
       <Button
@@ -47,9 +52,16 @@ function drag(e) {
         :aria-label="$t('drag')"
         :title="$t('drag')"
         @dragstart="drag"
-        @dragend="() => { over = false; emit('drag', true) }"
+        @dragend="
+          () => {
+            over = false
+            emit('drag', true)
+          }
+        "
       >
-        <GripVertical class="size-4" /><span class="text-xs">{{ index + 1 }}</span>
+        <GripVertical class="size-4" /><span class="text-xs tabular-nums">{{
+          index + 1
+        }}</span>
       </Button>
       <Input
         v-model="row.name"
@@ -128,12 +140,15 @@ function drag(e) {
     <div v-if="count > 1 || report" class="flex items-center justify-end gap-2">
       <WifiOff
         v-if="report?.error"
-        class="size-4 text-error"
+        class="size-4 shrink-0 text-error"
         :aria-label="$t('routeFailure')"
       />
+      <span v-if="report?.error" class="text-xs text-error">{{
+        $t('routeFailure')
+      }}</span>
       <output
         v-else-if="report"
-        class="flex items-center gap-2 text-xs"
+        class="flex items-center gap-1.5 text-xs tabular-nums"
       >
         <Check class="size-4 text-success" />{{
           display({ state: 'connected', ms: report.ms }).latency
@@ -142,7 +157,7 @@ function drag(e) {
       <Button
         v-if="count > 1"
         type="button"
-        variant="secondary"
+        variant="soft"
         size="sm"
         class="h-11"
         :aria-label="$t('check') + ' ' + row.name"
