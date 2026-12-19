@@ -76,6 +76,8 @@ async function submit(test = false, row) {
 </script>
 <template>
   <Dialog
+    sheet
+    align="center"
     :title="t(item ? 'edit' : 'add')"
     :close-label="t('close')"
     :locked="!!m.busy"
@@ -137,28 +139,30 @@ async function submit(test = false, row) {
               />
             </div>
           </section>
-          <Field>
-            <FieldLabel for="username">{{ t('account') }}</FieldLabel>
-            <Input
-              id="username"
-              v-model="draft.username"
-              maxlength="64"
-              autocapitalize="none"
-              :spellcheck="false"
-              :placeholder="t('username')"
-            />
-          </Field>
-          <Field>
-            <FieldLabel for="password">{{ t('password') }}</FieldLabel>
-            <Input
-              id="password"
-              v-model="draft.password"
-              type="password"
-              autocomplete="off"
-              :placeholder="t(reuse ? 'reuse' : 'enter')"
-            />
-          </Field>
-          <div class="flex flex-col gap-1">
+          <div class="flex flex-col gap-4 rounded-box bg-base-200 p-3">
+            <Field>
+              <FieldLabel for="username">{{ t('account') }}</FieldLabel>
+              <Input
+                id="username"
+                v-model="draft.username"
+                maxlength="64"
+                autocapitalize="none"
+                :spellcheck="false"
+                :placeholder="t('username')"
+              />
+            </Field>
+            <Field>
+              <FieldLabel for="password">{{ t('password') }}</FieldLabel>
+              <Input
+                id="password"
+                v-model="draft.password"
+                type="password"
+                autocomplete="off"
+                :placeholder="t(reuse ? 'reuse' : 'enter')"
+              />
+            </Field>
+          </div>
+          <div class="flex flex-col gap-1.5 rounded-box bg-base-200 p-3">
             <div class="flex min-h-11 items-center justify-between gap-3">
               <label
                 for="auto"
@@ -183,7 +187,7 @@ async function submit(test = false, row) {
         </fieldset>
       </div>
       <footer
-        class="flex items-center justify-end gap-3 border-t border-base-content/10 px-4 py-3"
+        class="flex items-center justify-end gap-3 border-t border-base-content/10 px-4 pb-5 pt-3"
       >
         <Button
           variant="ghost"
@@ -206,7 +210,7 @@ async function submit(test = false, row) {
         <Button
           type="submit"
           variant="primary"
-          class="h-11 px-3"
+          class="h-11 min-w-0 flex-1 px-3"
           :disabled="!!m.busy"
           aria-busy="m.busy && m.busy !== 'testing' ? 'true' : undefined"
         >

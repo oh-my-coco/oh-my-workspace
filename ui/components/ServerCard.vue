@@ -1,9 +1,9 @@
 <script setup>
 import { computed } from 'vue'
-import { ChevronRight } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { display } from '../model'
 import { same } from '../draft'
+import ServerAvatar from './ServerAvatar.vue'
 const props = defineProps({ item: Object, m: Object })
 const emit = defineEmits(['open'])
 const { t } = useI18n()
@@ -23,52 +23,54 @@ const tone = computed(() => {
   return 'status-neutral'
 })
 const textTone = computed(() => {
-  if (['rejected', 'unreachable'].includes(data.value.state)) return 'text-error'
+  if (busy.value || data.value.state === 'connecting') return 'text-info'
+  if (data.value.state === 'connected') return 'text-success'
   if (data.value.state === 'reconnecting') return 'text-warning'
-  return 'text-base-content/80'
+  if (['rejected', 'unreachable'].includes(data.value.state)) return 'text-error'
+  return 'text-base-content/65'
 })
 const selected = computed(() =>
   props.item.routes.find((route) => same(route, data.value.current)),
+)
+const meta = computed(() =>
+  view.value.active && selected.value
+    ? selected.value.name + ' ' + view.value.latency
+    : t('count', { n: props.item.routes.length }),
 )
 </script>
 <template>
   <li class="list-row p-0">
     <button
       type="button"
-      class="col-span-full flex w-full min-w-0 flex-col gap-1.5 rounded-box px-3 py-3 text-left transition-colors duration-150 hover:bg-base-300/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:bg-base-300/70 disabled:opacity-55"
+      class="col-span-full flex w-full min-w-0 items-center gap-3 rounded-box px-3 py-3 text-left transition-colors duration-150 hover:bg-base-200/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:bg-base-200 disabled:opacity-55"
       :disabled="!!m.busy"
       aria-haspopup="dialog"
       @click="emit('open')"
     >
-      <span class="flex min-w-0 items-center justify-between gap-3">
+      <ServerAvatar :name="item.name" :online="view.active" />
+      <span class="flex min-w-0 flex-1 flex-col gap-1">
         <strong
-          class="min-w-0 flex-1 truncate text-base font-bold leading-tight"
+          class="truncate text-base font-bold leading-tight"
           :title="item.name"
           >{{ item.name }}</strong
         >
-        <span
-          class="flex shrink-0 items-center gap-1.5 text-xs font-medium"
-          :class="textTone"
-        >
-          <span class="status status-sm" :class="tone" aria-hidden="true"></span>
-          <span>{{ label }}</span>
-          <span
-            v-if="view.active"
-            class="font-mono text-[11px] font-normal tabular-nums text-base-content/55"
-            >{{ view.latency }}</span
-          >
-          <ChevronRight class="size-4 text-base-content/40" />
-        </span>
-      </span>
-      <span class="flex min-w-0 items-center justify-between gap-3 text-xs">
-        <span class="min-w-0 truncate text-base-content/65">
+        <span class="min-w-0 truncate text-[13px] text-base-content/65">
           {{ t('account')
           }}<span class="ml-1 font-medium text-base-content/85">{{
             item.username || t('noAccount')
           }}</span>
         </span>
-        <span class="max-w-[50%] shrink-0 truncate text-base-content/65">{{
-          selected ? selected.name : t('count', { n: item.routes.length })
+      </span>
+      <span class="flex shrink-0 flex-col items-end gap-1.5 text-right">
+        <span
+          class="flex items-center gap-1.5 text-[13px] font-medium"
+          :class="textTone"
+        >
+          <span class="status status-xs" :class="tone" aria-hidden="true"></span>
+          <span>{{ label }}</span>
+        </span>
+        <span class="text-xs leading-none tabular-nums text-base-content/60">{{
+          meta
         }}</span>
       </span>
     </button>

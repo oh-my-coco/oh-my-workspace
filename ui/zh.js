@@ -12,7 +12,8 @@ export const zh = {
   ok: '知道了',
   question: '是否确认删除？',
   clearProfile: '同时移除本机记住的密码，不影响服务器。',
-  deleteDetail: '删除本机保存的「{name}」配置和记住的密码，不会改动那台服务器。',
+  deleteDetail:
+    '删除本机保存的「{name}」和记住的密码。\n不会改动那台服务器。',
   name: '服务器名称',
   example: '我的服务器',
   account: '账号',

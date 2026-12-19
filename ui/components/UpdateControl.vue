@@ -32,6 +32,11 @@ const label = computed(() =>
     ? 'v' + props.version
     : text.value,
 )
+const tip = computed(() =>
+  phase.value === 'current'
+    ? t('update') + (props.version ? ' · v' + props.version : '')
+    : label.value,
+)
 const manager = updater(
   async (cmd, args) => {
     if (cmd === 'install_update') {
@@ -93,38 +98,47 @@ function later() {
 onMounted(() => manager.check())
 </script>
 <template>
-  <div class="flex items-center gap-1">
-    <Button
+  <div class="flex items-center gap-0.5">
+    <div
       v-if="phase === 'error'"
-      variant="ghost"
-      size="icon"
-      class="size-11 shrink-0 text-base-content/60"
-      :aria-label="t('download')"
-      :title="t('download')"
-      @click="invoke('open_release').catch(() => notify(t('browser'), true))"
+      class="tooltip tooltip-bottom"
+      :data-tip="t('download')"
     >
-      <Download class="size-4" />
-    </Button>
-    <Button
-      variant="ghost"
-      size="sm"
-      class="h-11 gap-1.5 px-2 text-xs font-medium"
-      :class="
-        phase === 'ready' ? 'text-base-content' : 'text-base-content/70'
-      "
-      :disabled="blocked || ['checking', 'installing'].includes(phase)"
-      :title="
-        phase === 'current'
-          ? t('update') + (version ? ' · v' + version : '')
-          : text
-      "
-      @click="phase === 'ready' ? (open = true) : manager.check()"
-    >
-      <Spinner v-if="['checking', 'installing'].includes(phase)" />
-      <ArrowUpCircle v-else-if="phase === 'ready'" class="size-4 text-primary" />
-      <RefreshCw v-else class="size-4" />
-      <span>{{ label }}</span>
-    </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        class="size-11 shrink-0 rounded-full text-base-content/70"
+        :aria-label="t('download')"
+        :title="t('download')"
+        @click="invoke('open_release').catch(() => notify(t('browser'), true))"
+      >
+        <Download class="size-5" />
+      </Button>
+    </div>
+    <div class="tooltip tooltip-bottom" :data-tip="tip">
+      <Button
+        variant="ghost"
+        size="icon"
+        class="relative size-11 rounded-full"
+        :class="
+          phase === 'ready' ? 'text-base-content' : 'text-base-content/75'
+        "
+        :disabled="blocked || ['checking', 'installing'].includes(phase)"
+        :aria-label="label"
+        :title="tip"
+        @click="phase === 'ready' ? (open = true) : manager.check()"
+      >
+        <Spinner v-if="['checking', 'installing'].includes(phase)" />
+        <ArrowUpCircle v-else-if="phase === 'ready'" class="size-5 text-primary" />
+        <RefreshCw v-else class="size-5" />
+        <span class="sr-only">{{ label }}</span>
+        <span
+          v-if="phase === 'ready'"
+          class="absolute right-2.5 top-2.5 size-2 rounded-full bg-primary"
+          aria-hidden="true"
+        ></span>
+      </Button>
+    </div>
     <progress
       v-if="progress"
       :value="percent ?? 0"

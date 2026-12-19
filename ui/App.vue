@@ -32,6 +32,21 @@ const blocked = computed(
       m.busy
     ),
 )
+const headTone = computed(() => {
+  if (['connecting', 'autoLogin'].includes(m.busy))
+    return 'status-info animate-pulse'
+  return m.active ? 'status-success' : 'status-neutral'
+})
+const headLabel = computed(() => {
+  if (['connecting', 'autoLogin'].includes(m.busy)) return t(m.busy)
+  if (m.active)
+    return [t('connected'), m.selected?.name].filter(Boolean).join(' ')
+  return t('offline')
+})
+const headText = computed(() => {
+  if (['connecting', 'autoLogin'].includes(m.busy)) return 'text-info'
+  return m.active ? 'text-success' : 'text-base-content/65'
+})
 function openServer(item) {
   if (item.id !== m.id) {
     if (m.active) return notify(t('wait'), true)
@@ -72,25 +87,37 @@ onUnmounted(() => {
   <div
     class="mx-auto flex h-dvh max-w-[405px] flex-col bg-base-100 text-base-content"
   >
-    <header class="px-4 pb-3 pt-4">
+    <header class="px-4 pb-2 pt-4">
       <div class="navbar min-h-0 gap-2 p-0">
-        <div
-          class="navbar-start w-auto min-w-0 flex-1 flex-col items-start gap-1"
-        >
-          <span
-            class="flex min-w-0 max-w-full items-center gap-1.5 text-xs font-medium text-base-content/70"
-          >
-            <BrandMark class="size-4 shrink-0 text-primary" />
-            <span class="truncate">Oh My Workspace</span>
-          </span>
-          <span class="flex items-center gap-2">
-            <h1 class="text-2xl font-bold leading-none">{{ $t('services') }}</h1>
+        <div class="navbar-start w-auto min-w-0 flex-1 items-center gap-3">
+          <div class="avatar avatar-placeholder shrink-0">
+            <div class="size-12 rounded-full bg-base-200 text-primary">
+              <BrandMark class="size-6" />
+            </div>
+          </div>
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <span class="flex items-baseline gap-2">
+              <h1 class="text-[22px] font-bold leading-tight">
+                {{ $t('services') }}
+              </h1>
+              <span
+                v-if="m.list.length"
+                class="text-xs font-normal tabular-nums text-base-content/55"
+                >{{ $t('hostsCount', { n: m.list.length }) }}</span
+              >
+            </span>
             <span
-              v-if="m.list.length"
-              class="text-xs font-normal tabular-nums text-base-content/60"
-              >{{ $t('hostsCount', { n: m.list.length }) }}</span
+              class="flex min-w-0 items-center gap-1.5 text-xs"
+              :class="headText"
             >
-          </span>
+              <span
+                class="status status-xs"
+                :class="headTone"
+                aria-hidden="true"
+              ></span>
+              <span class="truncate">{{ headLabel }}</span>
+            </span>
+          </div>
         </div>
         <div class="navbar-end w-auto shrink-0 items-center gap-1">
           <UpdateControl
@@ -100,19 +127,20 @@ onUnmounted(() => {
             :blocked="blocked"
           />
           <div
+            v-if="m.list.length"
             class="tooltip tooltip-bottom"
             :data-tip="m.active ? $t('wait') : $t('add')"
           >
             <Button
-              v-if="m.list.length"
               variant="primary"
-              class="h-11 gap-1 px-3 text-sm"
+              size="icon"
+              class="size-11 rounded-full"
               :aria-label="$t('add')"
               :title="m.active ? $t('wait') : $t('add')"
               :disabled="!!m.busy"
               @click="m.active ? notify($t('wait'), true) : edit()"
             >
-              <Plus class="size-4" />{{ $t('addShort') }}
+              <Plus class="size-5" />
             </Button>
           </div>
         </div>
@@ -123,7 +151,11 @@ onUnmounted(() => {
         <div
           class="hero-content w-full max-w-[21rem] flex-col gap-4 px-1 text-center"
         >
-          <BrandMark class="size-12 text-primary" />
+          <div class="avatar avatar-placeholder">
+            <div class="size-20 rounded-full bg-primary/25 text-base-content">
+              <BrandMark class="size-9" />
+            </div>
+          </div>
           <div class="flex flex-col gap-1.5">
             <h2 class="text-lg font-bold">{{ $t('none') }}</h2>
             <p class="text-sm leading-relaxed text-base-content/60">
@@ -132,7 +164,7 @@ onUnmounted(() => {
           </div>
           <Button
             variant="primary"
-            class="h-11 gap-1.5 px-4"
+            class="h-11 gap-1.5 px-5"
             :disabled="!!m.busy"
             @click="edit()"
           >
@@ -141,10 +173,7 @@ onUnmounted(() => {
           </Button>
         </div>
       </div>
-      <ul
-        v-else
-        class="list w-full gap-0 rounded-box border border-base-content/10 bg-base-200 p-0"
-      >
+      <ul v-else class="list -mx-3 w-auto gap-0 p-0">
         <ServerCard
           v-for="item in m.list"
           :key="item.id"
@@ -156,7 +185,7 @@ onUnmounted(() => {
     </main>
     <div class="h-16 shrink-0" aria-hidden="true"></div>
     <nav
-      class="dock mx-auto max-w-[405px] border-t border-base-content/10 bg-base-200"
+      class="dock mx-auto max-w-[405px] border-t border-base-content/10 bg-base-100"
       :aria-label="$t('services')"
     >
       <button
@@ -165,11 +194,11 @@ onUnmounted(() => {
         aria-current="page"
         @click="goHome"
       >
-        <Layers class="size-5" />
+        <Layers class="size-5 text-primary" />
         <span class="dock-label text-xs">{{ $t('services') }}</span>
       </button>
       <div
-        class="pointer-events-none text-base-content/60"
+        class="pointer-events-none text-base-content/55"
         aria-hidden="true"
       >
         <LayoutGrid class="size-5" />

@@ -9,6 +9,8 @@ const props = defineProps({
   dismissible: { type: Boolean, default: true },
   role: { type: String, default: 'dialog' },
   locked: Boolean,
+  sheet: Boolean,
+  align: { type: String, default: 'start' },
 })
 const emit = defineEmits(['close'])
 const el = ref(null)
@@ -40,6 +42,7 @@ onBeforeUnmount(() => {
   <dialog
     ref="el"
     class="modal"
+    :class="{ 'modal-bottom': sheet }"
     :role="role"
     :aria-label="title"
     @cancel="cancel"
@@ -48,9 +51,25 @@ onBeforeUnmount(() => {
     <div
       ref="box"
       tabindex="-1"
-      class="modal-box flex max-h-[90vh] w-[calc(100%-2rem)] max-w-sm flex-col overflow-hidden p-0 shadow-2xl outline-hidden"
+      class="modal-box flex flex-col overflow-hidden p-0 shadow-2xl outline-hidden"
+      :class="
+        sheet
+          ? 'max-h-[92vh] w-full max-w-none rounded-t-3xl rounded-b-none'
+          : 'max-h-[90vh] w-[calc(100%-2rem)] max-w-sm rounded-box'
+      "
     >
-      <header class="flex items-start justify-between gap-2 px-4 pb-2 pt-4">
+      <div
+        v-if="sheet"
+        class="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-base-content/25"
+        aria-hidden="true"
+      ></div>
+      <header
+        :class="
+          align === 'center'
+            ? 'relative px-12 pb-2 pt-4 text-center'
+            : 'flex items-start justify-between gap-2 px-4 pb-2 pt-4'
+        "
+      >
         <div class="min-w-0">
           <h2 class="break-words text-lg font-bold leading-snug">{{ title }}</h2>
           <p v-if="description" class="sr-only">{{ description }}</p>
@@ -59,7 +78,12 @@ onBeforeUnmount(() => {
           v-if="dismissible"
           variant="ghost"
           size="icon"
-          class="-mr-1 -mt-1 size-11 shrink-0 text-base-content/80"
+          class="size-11 shrink-0 rounded-full text-base-content/80"
+          :class="
+            align === 'center'
+              ? 'absolute right-2 top-1/2 -translate-y-1/2'
+              : '-mr-1 -mt-1'
+          "
           :aria-label="closeLabel"
           :title="closeLabel"
           :disabled="locked"

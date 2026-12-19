@@ -32,7 +32,7 @@ function drag(e) {
     class="flex flex-col gap-2"
     :class="{
       'rounded-box outline-2 outline-offset-2 outline-primary': over,
-      'rounded-box border border-base-content/10 p-3': count > 1,
+      'rounded-box bg-base-200 p-3': count > 1,
     }"
     @dragover.prevent="over = true"
     @dragleave="over = false"

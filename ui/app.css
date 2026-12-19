@@ -80,10 +80,6 @@
   display: none;
 }
 
-.dock > .dock-active {
-  background-color: color-mix(in oklab, var(--color-base-content) 9%, transparent);
-}
-
 .modal .overflow-y-auto {
   scrollbar-width: none;
 }

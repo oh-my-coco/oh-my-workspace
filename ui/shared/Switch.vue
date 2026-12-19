@@ -1,4 +1,5 @@
 <script setup>
+defineOptions({ inheritAttrs: false })
 defineProps({
   modelValue: Boolean,
   disabled: Boolean,
@@ -9,11 +10,16 @@ function change(event) {
 }
 </script>
 <template>
-  <input
-    type="checkbox"
-    class="toggle toggle-primary"
-    :checked="modelValue"
-    :disabled="disabled"
-    @change="change"
-  />
+  <label
+    class="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full"
+  >
+    <input
+      v-bind="$attrs"
+      type="checkbox"
+      class="toggle toggle-primary"
+      :checked="modelValue"
+      :disabled="disabled"
+      @change="change"
+    />
+  </label>
 </template>

@@ -22,6 +22,7 @@ import {
 import { same, address } from '../draft'
 import { display } from '../model'
 import { notify, reportResults } from '../feedback'
+import ServerAvatar from './ServerAvatar.vue'
 const props = defineProps({ item: Object, m: Object })
 const emit = defineEmits(['edit', 'remove', 'close'])
 const { t } = useI18n()
@@ -52,17 +53,14 @@ const tone = computed(() => {
 })
 const report = (r) => data.value.reports?.find((p) => same(p.route, r))
 function result(r) {
-  if (same(r, data.value.current)) return ''
+  if (same(r, data.value.current))
+    return data.value.state === 'connected' ? view.value.latency : ''
   const p = report(r)
   return p
     ? p.error
       ? t('unreachable')
       : display({ state: 'connected', ms: p.ms }).latency
     : t('unknown')
-}
-function routeTone(r) {
-  const p = report(r)
-  return p ? (p.error ? 'status-error' : 'status-success') : 'status-neutral'
 }
 async function scan(r) {
   if (!m.active && !props.item.remember && !password.value)
@@ -87,8 +85,9 @@ async function action() {
 </script>
 <template>
   <Dialog
-    :title="item.name"
-    :description="t('details')"
+    sheet
+    align="center"
+    :title="t('details')"
     :close-label="t('close')"
     @close="emit('close')"
   >
@@ -98,43 +97,41 @@ async function action() {
       @submit.prevent="action"
     >
       <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-        <div
-          class="stats stats-horizontal w-full overflow-hidden rounded-box border border-base-content/10 bg-base-200"
-        >
-          <div class="stat gap-1 px-3 py-3">
-            <span class="stat-title text-xs text-base-content/65">{{
-              t('status')
-            }}</span>
-            <span
-              class="stat-value flex min-w-0 items-center gap-2 text-lg font-bold leading-tight"
+        <div class="flex flex-col items-center gap-2 px-2 pb-1 pt-1 text-center">
+          <ServerAvatar
+            :name="item.name"
+            :online="view.active"
+            size="size-16"
+            glyph="text-2xl"
+          />
+          <div class="flex max-w-full flex-col gap-0.5">
+            <h3
+              class="truncate text-lg font-bold leading-tight"
+              :title="item.name"
             >
+              {{ item.name }}
+            </h3>
+            <p class="text-xs text-base-content/60">
+              {{ t('account')
+              }}<span class="ml-1 font-medium text-base-content/85">{{
+                item.username || t('noAccount')
+              }}</span>
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <span class="badge badge-soft badge-sm gap-1.5">
               <span
-                class="status status-sm shrink-0"
+                class="status status-xs"
                 :class="tone"
                 aria-hidden="true"
-              ></span>
-              <span class="truncate">{{ label }}</span>
+              ></span
+              >{{ label }}
             </span>
-          </div>
-          <div class="stat gap-1 px-3 py-3">
-            <span class="stat-title text-xs text-base-content/65">{{
-              t('latency')
-            }}</span>
             <span
-              class="stat-value text-lg font-bold leading-tight tabular-nums"
+              class="badge badge-soft badge-sm font-mono font-normal tabular-nums"
               >{{ view.active ? view.latency : '—' }}</span
             >
           </div>
-        </div>
-
-        <div class="flex min-w-0 items-baseline gap-2 text-sm">
-          <span class="shrink-0 text-xs text-base-content/65">{{
-            t('account')
-          }}</span>
-          <span
-            class="min-w-0 select-text break-all font-medium leading-snug"
-            >{{ item.username || t('noAccount') }}</span
-          >
         </div>
 
         <section class="flex flex-col gap-2" :aria-label="t('routes')">
@@ -167,71 +164,65 @@ async function action() {
               {{ t('all') }}
             </Button>
           </div>
-          <ul
-            class="list w-full gap-0 rounded-box border border-base-content/10 bg-base-200 p-0"
-          >
+          <ul class="list w-full gap-0 rounded-box bg-base-200 p-0">
             <li
               v-for="(r, index) in item.routes"
               :key="address(r)"
               class="list-row p-0"
             >
-              <div
-                class="col-span-full flex min-w-0 items-center gap-2 px-3 py-3"
-              >
-                <span
-                  class="badge badge-sm badge-ghost shrink-0 font-mono font-normal tabular-nums text-base-content/65"
-                  >{{ index + 1 }}</span
-                >
-                <div class="flex min-w-0 flex-1 flex-col gap-1">
-                  <div class="flex min-w-0 items-center gap-1.5">
-                    <span class="truncate text-sm font-semibold" :title="r.name">{{
-                      r.name
-                    }}</span>
-                    <Badge v-if="same(r, data.current)" tone="primary">
-                      <Check class="size-3" />{{ t('current') }}
-                    </Badge>
-                    <span
-                      v-if="result(r)"
-                      class="ml-auto flex shrink-0 items-center gap-1 text-xs tabular-nums text-base-content/70"
-                    >
-                      <span
-                        v-if="report(r)"
-                        class="status status-xs"
-                        :class="routeTone(r)"
-                        aria-hidden="true"
-                      ></span
-                      >{{ result(r) }}
-                    </span>
-                  </div>
+              <div class="col-span-full flex flex-col gap-2 px-3 py-3">
+                <div class="flex min-w-0 items-center gap-2">
                   <span
-                    class="select-text truncate font-mono text-xs text-base-content/65"
+                    class="badge badge-sm badge-ghost shrink-0 font-mono font-normal tabular-nums text-base-content/65"
+                    >{{ index + 1 }}</span
+                  >
+                  <span
+                    class="min-w-0 truncate text-sm font-semibold"
+                    :title="r.name"
+                    >{{ r.name }}</span
+                  >
+                  <Badge v-if="same(r, data.current)" tone="primary">
+                    <Check class="size-3" />{{ t('current') }}
+                  </Badge>
+                  <span
+                    v-if="result(r)"
+                    class="ml-auto shrink-0 text-xs tabular-nums"
+                    :class="
+                      report(r)?.error ? 'text-error' : 'text-base-content/70'
+                    "
+                    >{{ result(r) }}</span
+                  >
+                </div>
+                <div class="flex min-w-0 items-center gap-2">
+                  <span
+                    class="min-w-0 flex-1 select-text truncate font-mono text-xs text-base-content/65"
                     :title="address(r)"
                     >{{ address(r) }}</span
                   >
-                </div>
-                <div class="flex shrink-0 items-center gap-1">
-                  <Button
-                    v-if="view.active && !same(r, data.current)"
-                    variant="soft"
-                    size="sm"
-                    class="h-11 min-w-11 shrink-0 px-2 text-xs"
-                    :disabled="!!m.busy"
-                    @click="m.change(r)"
-                  >
-                    {{ t('switchTo') }}
-                  </Button>
-                  <Button
-                    v-if="item.username"
-                    variant="ghost"
-                    size="icon"
-                    class="size-11 shrink-0 text-base-content/65 hover:text-base-content"
-                    :disabled="!!m.busy"
-                    :aria-label="t('check') + ' ' + r.name"
-                    :title="t('check')"
-                    @click="scan(r)"
-                  >
-                    <Activity class="size-4" />
-                  </Button>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <Button
+                      v-if="view.active && !same(r, data.current)"
+                      variant="soft"
+                      size="sm"
+                      class="h-11 min-w-11 shrink-0 px-2 text-xs"
+                      :disabled="!!m.busy"
+                      @click="m.change(r)"
+                    >
+                      {{ t('switchTo') }}
+                    </Button>
+                    <Button
+                      v-if="item.username"
+                      variant="ghost"
+                      size="icon"
+                      class="size-11 shrink-0 text-base-content/65 hover:text-base-content"
+                      :disabled="!!m.busy"
+                      :aria-label="t('check') + ' ' + r.name"
+                      :title="t('check')"
+                      @click="scan(r)"
+                    >
+                      <Activity class="size-4" />
+                    </Button>
+                  </div>
                 </div>
               </div>
             </li>
@@ -252,7 +243,7 @@ async function action() {
       </div>
 
       <div
-        class="flex items-center gap-2 border-t border-base-content/10 p-3"
+        class="flex items-center gap-2 border-t border-base-content/10 px-4 pb-5 pt-3"
       >
         <Button
           type="submit"
@@ -270,9 +261,9 @@ async function action() {
         </Button>
         <Button
           type="button"
-          variant="ghost"
+          variant="soft"
           size="icon"
-          class="size-11 shrink-0"
+          class="size-11 shrink-0 rounded-full"
           :title="t('edit')"
           :aria-label="t('edit')"
           :disabled="!!m.busy"
@@ -282,9 +273,9 @@ async function action() {
         </Button>
         <Button
           type="button"
-          variant="ghost"
+          variant="soft"
           size="icon"
-          class="size-11 shrink-0 text-error/90"
+          class="size-11 shrink-0 rounded-full text-error"
           :title="m.active ? t('wait') : t('remove')"
           :aria-label="t('remove')"
           :disabled="!!m.busy"
